@@ -18,11 +18,12 @@ cd server
 dotnet test                 # 36 tests
 dotnet run --project SortLab.Server
 
-# App: Android emulator reaches the host at 10.0.2.2 (the default)
+# App: talks to the LIVE server by default (https://sortlab-501644792458.asia-south1.run.app)
 cd app
 flutter run
-# Physical phone on the same Wi-Fi:
-flutter run --dart-define=SORTLAB_API=http://<your-PC-LAN-IP>:5087
+# Against a server on this PC instead:
+flutter run --dart-define=SORTLAB_API=http://10.0.2.2:5087            # Android emulator
+flutter run --dart-define=SORTLAB_API=http://<your-PC-LAN-IP>:5087    # phone on the same Wi-Fi
 
 # Client↔server end-to-end test (server must be running)
 $env:SORTLAB_E2E='1'; flutter test test/e2e_battle_test.dart --dart-define=SORTLAB_API=http://127.0.0.1:5087

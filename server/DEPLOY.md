@@ -1,5 +1,11 @@
 # Deploying the Sort Lab server (cheap test setup)
 
+> **Live since 2 Dec 2026:** https://sortlab-501644792458.asia-south1.run.app
+> - Cloud Run service `sortlab`, project `english-adventure-515212`, region `asia-south1`
+> - Neon project `sortlab` (Singapore), database `sortlab`, role `neondb_owner`, direct host `ep-dawn-star-bidx5dmc.c-5.ap-southeast-1.aws.neon.tech`
+> - Secrets: `D:\Android\keys\sortlab-secrets.txt` (never commit)
+> - Every push to `main` builds the **repo-root `Dockerfile`** (Cloud Build trigger in the *global* region, inline YAML: `docker build . -f Dockerfile`) and deploys it.
+
 Same stack as English Adventure: **Google Cloud Run** (`asia-south1`) + **Neon PostgreSQL**, auto-deployed from GitHub on every push to `main`.
 
 This "cheap" setup scales to zero when nobody is online, so it costs roughly $0 while testing (Cloud Run free tier, Neon free tier).
@@ -26,7 +32,7 @@ Use the same Google Cloud project as English Adventure.
 
 1. **Cloud Run → Deploy container → Service**, choose **"Continuously deploy from a repository (source or function)"** → **Set up with Cloud Build**.
 2. Connect GitHub if asked, then pick repository **`sarmad1989/SortLab`**, branch `^main$`.
-3. Build type: **Dockerfile**, source location **`/server/Dockerfile`**. The build context is `server/`.
+3. Build type: **Dockerfile**. Cloud Build always builds from the **repository root** with `-f Dockerfile`, so it uses the root `Dockerfile` (which copies from `server/…`). `server/Dockerfile` is only for `docker compose`.
 4. Service name **`sortlab`**, region **`asia-south1`**, **Allow unauthenticated invocations**.
 5. Under **Billing**, pick **Request-based**. Under **Service scaling**, set min instances **0** and max instances **1**.
 6. Create. The first build takes a few minutes. It will crash until step 3's variables are set; that's expected.
@@ -88,6 +94,8 @@ No code changes. This removes cold starts and keeps background timers running. I
 ## Troubleshooting
 
 - **Logs:** Cloud Run → `sortlab` → Logs.
+- **"The user-provided container failed to start and listen on the port"**: the server crashed at startup. The build logs don't show why; open **Logs Explorer** with `resource.type="cloud_run_revision"` and `resource.labels.service_name="sortlab"`, **no severity filter**, and a time range that covers the deploy.
+- **`28P01 password authentication failed for user 'neondb_owner'`**: Value 1 has a wrong or old password. Copy the whole tested line from the secrets file and replace the value completely.
 - **"ConnectionStrings:SortLab is required"**: the variable is missing or misspelled (double underscore).
 - **"Jwt:SigningKey must be set"**: the `Jwt__SigningKey` variable is missing.
 - **Neon timeouts on first request**: Neon also sleeps when idle; the first query after a long pause takes about 1 s. Normal.
