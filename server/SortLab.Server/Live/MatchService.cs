@@ -281,16 +281,18 @@ public sealed class MatchService(
         MoveAck ack;
         PlayerFinishedEvent? finished;
         List<StandingEntry>? standings = null;
+        int[][]? fog = null;
         lock (match.Gate)
         {
             ack = match.SubmitMove(playerId, req, Now, _opt, out finished);
             if (ack.Accepted && finished is not null) standings = match.Standings();
+            if (ack.Accepted) fog = match.Find(playerId)?.Board?.ToFoggedArray();
         }
 
         if (ack.Accepted && ack.Sequence == ack.NextSequence - 1)
         {
             var group = hub.Clients.Group(Group(match.Id));
-            await group.PlayerProgressUpdated(new ProgressUpdate(match.Id, playerId, ack.Progress, ack.Moves));
+            await group.PlayerProgressUpdated(new ProgressUpdate(match.Id, playerId, ack.Progress, ack.Moves, fog));
             if (finished is not null)
             {
                 await group.PlayerFinished(finished);

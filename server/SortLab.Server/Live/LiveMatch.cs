@@ -297,5 +297,5 @@ public sealed class LiveMatch
     }
 
     public static PlayerSummary Summary(LivePlayer p) =>
-        new(p.PlayerId, p.DisplayName, p.Position, p.Connected, p.Status, p.Progress, p.Moves, p.Place, p.TimeMs);
+        new(p.PlayerId, p.DisplayName, p.Position, p.Connected, p.Status, p.Progress, p.Moves, p.Place, p.TimeMs, p.Board?.ToFoggedArray());
 }

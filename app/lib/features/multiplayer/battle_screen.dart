@@ -14,6 +14,7 @@ import '../social/friends_screen.dart';
 import '../social/report_dialog.dart';
 import '../../ui/neon.dart';
 import '../../widgets/board_view.dart';
+import '../../widgets/mini_board.dart';
 import 'battle_controller.dart';
 import 'models.dart';
 
@@ -315,44 +316,23 @@ class _Race extends StatelessWidget {
           StatPill(icon: Icons.bolt_rounded, value: '${state.progress}%', color: Neon.amber),
         ]),
       ),
-      // Live opponent progress.
+      // Live opponents: mini fogged boards (fill levels + completed tubes) side by side.
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-        child: GlassCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Column(children: [
-            for (final (index, p) in opponents.indexed)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(children: [
-                  SizedBox(
-                    width: 96,
-                    child: Text(
-                      p.displayName,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w700, color: p.connected ? Colors.white : Neon.textDim),
-                    ),
-                  ),
-                  Expanded(child: _NeonBar(value: p.progress / 100, color: Neon.balls[(index + 1) % Neon.balls.length])),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 58,
-                    child: Text(
-                      switch (p.status) {
-                        'finished' => '🏁 #${p.place}',
-                        'forfeited' => 'left',
-                        _ => p.connected ? '${p.progress}%' : 'offline',
-                      },
-                      textAlign: TextAlign.end,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  if (state.emotes.any((e) => e.playerId == p.playerId))
-                    Text(' ${state.emotes.lastWhere((e) => e.playerId == p.playerId).emote}', style: const TextStyle(fontSize: 18)),
-                ]),
+        child: Row(children: [
+          for (final (index, p) in opponents.indexed) ...[
+            if (index > 0) const SizedBox(width: 8),
+            Expanded(
+              child: _OpponentCard(
+                player: p,
+                color: Neon.balls[(index + 1) % Neon.balls.length],
+                capacity: board?.capacity ?? 4,
+                height: opponents.length == 1 ? 96 : 70,
+                emote: state.emotes.where((e) => e.playerId == p.playerId).lastOrNull?.emote,
               ),
-          ]),
-        ),
+            ),
+          ],
+        ]),
       ),
       Expanded(
         child: Stack(children: [
@@ -398,6 +378,54 @@ class _Race extends StatelessWidget {
         ),
       ),
     ]);
+  }
+}
+
+/// One opponent: name, live mini board, progress bar and status.
+class _OpponentCard extends StatelessWidget {
+  const _OpponentCard({required this.player, required this.color, required this.capacity, required this.height, this.emote});
+  final PlayerSummary player;
+  final Color color;
+  final int capacity;
+  final double height;
+  final String? emote;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = player;
+    final finished = p.status == 'finished';
+    final status = switch (p.status) {
+      'finished' => '🏁 #${p.place}',
+      'forfeited' => 'left',
+      _ => p.connected ? '${p.progress}%' : 'offline',
+    };
+    return GlassCard(
+      glow: finished ? Neon.lime : null,
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Text(p.displayName,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: p.connected ? Colors.white : Neon.textDim)),
+          ),
+          if (emote != null) Text('$emote ', style: const TextStyle(fontSize: 15)),
+          Text(status, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: finished ? Neon.lime : color)),
+        ]),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: height,
+          child: p.fog == null
+              ? const SizedBox.shrink()
+              : Stack(fit: StackFit.expand, children: [
+                  MiniBoard(fog: p.fog!, capacity: capacity, finished: finished),
+                  if (finished) const Center(child: Text('🏁', style: TextStyle(fontSize: 30))),
+                ]),
+        ),
+        const SizedBox(height: 6),
+        _NeonBar(value: p.progress / 100, color: color),
+      ]),
+    );
   }
 }
 

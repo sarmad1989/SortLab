@@ -39,7 +39,8 @@ public sealed record PlayerSummary(
     int Progress,
     int Moves,
     int? Place,
-    long? TimeMs);
+    long? TimeMs,
+    int[][]? Fog = null);
 
 /// <summary>Your own board, included in snapshots sent to a single player (reconnect).</summary>
 public sealed record YourBoard(int[][] Tubes, int NextSequence, int Moves, int Progress, bool Finished);
@@ -72,7 +73,8 @@ public sealed record MoveAck(
     int Moves,
     bool Finished);
 
-public sealed record ProgressUpdate(Guid MatchId, Guid PlayerId, int Progress, int Moves);
+/// <param name="Fog">The player's board with unfinished balls hidden (-1); see PuzzleState.ToFoggedArray.</param>
+public sealed record ProgressUpdate(Guid MatchId, Guid PlayerId, int Progress, int Moves, int[][]? Fog = null);
 
 public sealed record PlayerFinishedEvent(Guid MatchId, Guid PlayerId, int Place, long TimeMs, int Moves);
 

@@ -87,6 +87,17 @@ public sealed class PuzzleState
         _tubes[to].Add(ball);
     }
 
+    /// <summary>Hidden ball marker in <see cref="ToFoggedArray"/>.</summary>
+    public const int HiddenBall = -1;
+
+    /// <summary>
+    /// The board as opponents may see it: tube fill levels, with colours shown only for completed
+    /// tubes. Lets players watch each other's progress without being able to copy moves.
+    /// </summary>
+    public int[][] ToFoggedArray() => _tubes
+        .Select(t => t.Count == Capacity && t.All(c => c == t[0]) ? t.ToArray() : Enumerable.Repeat(HiddenBall, t.Count).ToArray())
+        .ToArray();
+
     public bool IsSolved =>
         _tubes.All(t => t.Count == 0 || (t.Count == Capacity && t.All(c => c == t[0])));
 

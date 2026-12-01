@@ -60,6 +60,12 @@ void main() {
     }
     await waitFor(alice, (s) => s.finished);
 
+    // Bob sees Alice's live mini board in fog mode: fill levels, hidden colours, no copyable moves.
+    final aliceId = alice.read(authProvider).current!.playerId;
+    final aliceForBob = bob.read(battleProvider).players.firstWhere((p) => p.playerId == aliceId);
+    expect(aliceForBob.fog, isNotNull);
+    expect(aliceForBob.fog!.length, bobBoard.tubeCount);
+
     // Bob sees Alice's live progress and finish.
     await waitFor(bob, (s) => s.players.any((p) => p.playerId != bob.read(authProvider).current!.playerId && p.status == 'finished'));
 

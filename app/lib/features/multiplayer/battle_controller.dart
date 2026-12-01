@@ -362,8 +362,11 @@ class BattleController extends Notifier<BattleState> {
       case HubEvents.playerProgressUpdated:
         final m = (a[0] as Map).cast<String, dynamic>();
         if (m['matchId'] != state.matchId) return;
-        _updatePlayer(m['playerId'] as String,
-            (p) => p.copyWith(progress: (m['progress'] as num).toInt(), moves: (m['moves'] as num).toInt()));
+        _updatePlayer(m['playerId'] as String, (p) => p.copyWith(
+              progress: (m['progress'] as num).toInt(),
+              moves: (m['moves'] as num).toInt(),
+              fog: m['fog'] == null ? null : [for (final t in m['fog'] as List) [for (final c in t as List) (c as num).toInt()]],
+            ));
       case HubEvents.playerFinished:
         final m = (a[0] as Map).cast<String, dynamic>();
         if (m['matchId'] != state.matchId) return;

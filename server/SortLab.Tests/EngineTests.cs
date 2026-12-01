@@ -69,6 +69,16 @@ public class EngineTests
     }
 
     [Fact]
+    public void Fogged_board_hides_colours_except_completed_tubes()
+    {
+        var s = new PuzzleState([[0, 0], [1, 2], [2], [1]], capacity: 2, colorCount: 3);
+        var fog = s.ToFoggedArray();
+        Assert.Equal(new[] { 0, 0 }, fog[0]);                                           // complete: colours visible
+        Assert.Equal(new[] { PuzzleState.HiddenBall, PuzzleState.HiddenBall }, fog[1]); // unfinished: hidden
+        Assert.Equal(new[] { PuzzleState.HiddenBall }, fog[2]);                         // fill level kept
+    }
+
+    [Fact]
     public void Invalid_boards_are_rejected()
     {
         Assert.Throws<ArgumentException>(() => new PuzzleState([[0, 0, 0], []], capacity: 2, colorCount: 1));

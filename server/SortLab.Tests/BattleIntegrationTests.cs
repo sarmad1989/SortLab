@@ -176,6 +176,13 @@ public class BattleIntegrationTests
                 new SubmitMoveRequest(found.MatchId, seq++, mv.From, mv.To, null));
         Assert.True(last.Finished);
 
+        // Bob sees Alice's fogged board: fill levels only, colours only on completed tubes, never her unfinished colours.
+        var aliceUpdates = bob.Events.Where(e => e.Name == nameof(IBattleClient.PlayerProgressUpdated))
+            .Select(e => (ProgressUpdate)e.Arg!).Where(u => u.PlayerId == alice.Auth.PlayerId).ToList();
+        Assert.NotEmpty(aliceUpdates);
+        Assert.All(aliceUpdates, u => Assert.NotNull(u.Fog));
+        Assert.Contains(aliceUpdates, u => u.Fog!.SelectMany(t => t).Contains(PuzzleState.HiddenBall));
+
         var finished = await bob.WaitForAsync<PlayerFinishedEvent>(nameof(IBattleClient.PlayerFinished));
         Assert.Equal(alice.Auth.PlayerId, finished.PlayerId);
 

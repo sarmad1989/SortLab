@@ -49,6 +49,7 @@ class PlayerSummary {
     required this.moves,
     this.place,
     this.timeMs,
+    this.fog,
   });
 
   final String playerId;
@@ -61,7 +62,10 @@ class PlayerSummary {
   final int? place;
   final int? timeMs;
 
-  PlayerSummary copyWith({bool? connected, String? status, int? progress, int? moves, int? place, int? timeMs}) =>
+  /// Opponent's board with unfinished balls hidden (-1): fill levels + completed tubes only.
+  final List<List<int>>? fog;
+
+  PlayerSummary copyWith({bool? connected, String? status, int? progress, int? moves, int? place, int? timeMs, List<List<int>>? fog}) =>
       PlayerSummary(
         playerId: playerId,
         displayName: displayName,
@@ -72,6 +76,7 @@ class PlayerSummary {
         moves: moves ?? this.moves,
         place: place ?? this.place,
         timeMs: timeMs ?? this.timeMs,
+        fog: fog ?? this.fog,
       );
 
   factory PlayerSummary.fromJson(Object? j) {
@@ -86,6 +91,7 @@ class PlayerSummary {
       moves: _int(m['moves']),
       place: (m['place'] as num?)?.toInt(),
       timeMs: (m['timeMs'] as num?)?.toInt(),
+      fog: m['fog'] == null ? null : _tubes(m['fog']),
     );
   }
 }
