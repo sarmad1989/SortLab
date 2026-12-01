@@ -8,9 +8,11 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/signalr_service.dart';
 import '../../core/ads/ad_service.dart';
+import '../../core/fx/game_fx.dart';
 import '../../core/providers.dart';
 import '../social/friends_screen.dart';
 import '../social/report_dialog.dart';
+import '../../ui/neon.dart';
 import '../../widgets/board_view.dart';
 import 'battle_controller.dart';
 import 'models.dart';
@@ -239,21 +241,44 @@ class _Room extends StatelessWidget {
   }
 }
 
-class _Countdown extends StatelessWidget {
+class _Countdown extends StatefulWidget {
   const _Countdown({required this.state});
   final BattleState state;
 
   @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown> {
+  int? _lastSecs;
+
+  @override
   Widget build(BuildContext context) {
-    final left = state.countdownEndsAt == null ? 0 : state.countdownEndsAt!.difference(state.serverNow).inMilliseconds;
+    final s = widget.state;
+    final left = s.countdownEndsAt == null ? 0 : s.countdownEndsAt!.difference(s.serverNow).inMilliseconds;
     final secs = (left / 1000).ceil().clamp(0, 99);
+    if (secs != _lastSecs) {
+      _lastSecs = secs;
+      GameFx.instance.play(secs == 0 ? Sfx.go : Sfx.tick);
+    }
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('Get ready', style: Theme.of(context).textTheme.titleLarge),
+        const Text('GET READY', style: TextStyle(color: Neon.textDim, letterSpacing: 4, fontWeight: FontWeight.w800)),
         const SizedBox(height: 16),
-        Text(secs == 0 ? 'GO!' : '$secs', style: Theme.of(context).textTheme.displayLarge?.copyWith(fontWeight: FontWeight.w900)),
+        TweenAnimationBuilder<double>(
+          key: ValueKey(secs),
+          tween: Tween(begin: 1.8, end: 1),
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutBack,
+          builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+          child: GradientText(
+            secs == 0 ? 'GO!' : '$secs',
+            gradient: secs == 0 ? Neon.goldGradient : Neon.titleGradient,
+            style: const TextStyle(fontSize: 120, fontWeight: FontWeight.w900, height: 1),
+          ),
+        ),
         const SizedBox(height: 16),
-        Text('Everyone gets the same puzzle', style: Theme.of(context).textTheme.bodyMedium),
+        const Text('Everyone gets the same puzzle', style: TextStyle(color: Neon.textDim)),
       ]),
     );
   }
@@ -279,54 +304,56 @@ class _Race extends StatelessWidget {
 
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text('⏱ ${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}',
-              style: theme.textTheme.titleLarge?.copyWith(color: secs <= 10 ? Colors.red : null, fontWeight: FontWeight.bold)),
-          Text('Moves ${state.moves} · ${state.progress}%', style: theme.textTheme.titleMedium),
+          StatPill(
+            icon: Icons.timer_rounded,
+            value: '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}',
+            color: secs <= 10 ? const Color(0xFFFF4D6D) : null,
+          ),
+          StatPill(icon: Icons.swap_vert_rounded, value: '${state.moves}', color: Neon.lime),
+          StatPill(icon: Icons.bolt_rounded, value: '${state.progress}%', color: Neon.amber),
         ]),
       ),
       // Live opponent progress.
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Column(children: [
-          for (final p in opponents)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [
-                SizedBox(
-                  width: 110,
-                  child: Text(
-                    p.displayName,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: p.connected ? null : theme.disabledColor),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+        child: GlassCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Column(children: [
+            for (final (index, p) in opponents.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(children: [
+                  SizedBox(
+                    width: 96,
+                    child: Text(
+                      p.displayName,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w700, color: p.connected ? Colors.white : Neon.textDim),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(value: p.progress / 100, minHeight: 10),
+                  Expanded(child: _NeonBar(value: p.progress / 100, color: Neon.balls[(index + 1) % Neon.balls.length])),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 58,
+                    child: Text(
+                      switch (p.status) {
+                        'finished' => '🏁 #${p.place}',
+                        'forfeited' => 'left',
+                        _ => p.connected ? '${p.progress}%' : 'offline',
+                      },
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 72,
-                  child: Text(
-                    switch (p.status) {
-                      'finished' => '🏁 #${p.place}',
-                      'forfeited' => 'left',
-                      _ => p.connected ? '${p.progress}%' : 'offline',
-                    },
-                    textAlign: TextAlign.end,
-                  ),
-                ),
-                if (state.emotes.any((e) => e.playerId == p.playerId))
-                  Text(' ${state.emotes.lastWhere((e) => e.playerId == p.playerId).emote}'),
-              ]),
-            ),
-        ]),
+                  if (state.emotes.any((e) => e.playerId == p.playerId))
+                    Text(' ${state.emotes.lastWhere((e) => e.playerId == p.playerId).emote}', style: const TextStyle(fontSize: 18)),
+                ]),
+              ),
+          ]),
+        ),
       ),
-      const Divider(height: 1),
       Expanded(
         child: Stack(children: [
           if (board != null)
@@ -338,28 +365,71 @@ class _Race extends StatelessWidget {
             ),
           if (state.finished)
             Positioned.fill(
-              child: ColoredBox(
-                color: theme.colorScheme.surface.withValues(alpha: 0.85),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.easeOut,
+                builder: (context, v, child) => Opacity(opacity: v, child: child),
                 child: Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text('🏁', style: TextStyle(fontSize: 64)),
-                    Text('Solved!', style: theme.textTheme.headlineMedium),
-                    const SizedBox(height: 8),
-                    const Text('Waiting for the others to finish…'),
-                  ]),
+                  child: GlassCard(
+                    glow: Neon.lime,
+                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Text('🏁', style: TextStyle(fontSize: 56)),
+                      GradientText('Solved!', style: theme.textTheme.headlineMedium),
+                      const SizedBox(height: 6),
+                      const Text('Waiting for the others…', style: TextStyle(color: Neon.textDim)),
+                    ]),
+                  ),
                 ),
               ),
             ),
         ]),
       ),
       Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          for (final e in _emotes) TextButton(onPressed: () => onEmote(e), child: Text(e, style: const TextStyle(fontSize: 20))),
-        ]),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: GlassCard(
+          radius: 999,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            for (final e in _emotes)
+              IconButton(onPressed: () => onEmote(e), icon: Text(e, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
+          ]),
+        ),
       ),
     ]);
   }
+}
+
+/// Glowing progress bar for opponents.
+class _NeonBar extends StatelessWidget {
+  const _NeonBar({required this.value, required this.color});
+  final double value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 10,
+        decoration: BoxDecoration(color: Neon.glass, borderRadius: BorderRadius.circular(99)),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: value.clamp(0, 1)),
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, _) => FractionallySizedBox(
+              widthFactor: v,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(99),
+                  gradient: LinearGradient(colors: [color.withValues(alpha: 0.7), color]),
+                  boxShadow: [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 10)],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _Results extends ConsumerStatefulWidget {
@@ -376,6 +446,14 @@ class _ResultsState extends ConsumerState<_Results> {
   bool _claimed = false;
   bool _claiming = false;
   int? _balance;
+
+  @override
+  void initState() {
+    super.initState();
+    final r = widget.state.result;
+    final won = r != null && r.winnerPlayerId == widget.myId;
+    GameFx.instance.play(won ? Sfx.win : Sfx.lose);
+  }
 
   Future<void> _doubleCoins() async {
     final messenger = ScaffoldMessenger.of(context);
@@ -425,7 +503,18 @@ class _ResultsState extends ConsumerState<_Results> {
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(headline, textAlign: TextAlign.center, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 900),
+          curve: Curves.elasticOut,
+          builder: (context, v, child) => Transform.scale(scale: v, child: child),
+          child: Text(result.winnerPlayerId == myId ? '🏆' : (me?.rank == 2 ? '🥈' : '🎯'), textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 72)),
+        ),
+        GradientText(headline.replaceAll(' 🏆', ''),
+            textAlign: TextAlign.center,
+            gradient: result.winnerPlayerId == myId ? Neon.goldGradient : Neon.titleGradient,
+            style: theme.textTheme.headlineMedium),
         const SizedBox(height: 16),
         Expanded(
           child: ListView(children: [

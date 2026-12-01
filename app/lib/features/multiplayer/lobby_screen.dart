@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ads/ad_service.dart';
+import '../../ui/neon.dart';
 import 'battle_controller.dart';
 import 'battle_screen.dart';
 import 'models.dart';
@@ -131,22 +132,23 @@ class _ModeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.primaryContainer,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 24),
-          child: Column(children: [
-            Icon(icon, size: 36, color: scheme.onPrimaryContainer),
-            const SizedBox(height: 8),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-          ]),
+    final gradient = title.startsWith('1') ? Neon.secondaryGradient : Neon.primaryGradient;
+    final glow = gradient.colors.first;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 22),
+        decoration: BoxDecoration(
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [BoxShadow(color: glow.withValues(alpha: 0.45), blurRadius: 22, offset: const Offset(0, 6))],
         ),
+        child: Column(children: [
+          Icon(icon, size: 38, color: Colors.white),
+          const SizedBox(height: 8),
+          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.white)),
+          Text(subtitle, style: const TextStyle(color: Color(0xDDFFFFFF), fontWeight: FontWeight.w600)),
+        ]),
       ),
     );
   }

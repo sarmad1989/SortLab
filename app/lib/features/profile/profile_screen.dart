@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/google_account_service.dart';
 import '../../core/config.dart';
+import '../../core/fx/game_fx.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers.dart';
 import '../multiplayer/battle_controller.dart';
@@ -199,7 +200,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const SizedBox(height: 20),
               _AccountCard(profile: p, onLink: () => _google(restore: false), onRestore: () => _google(restore: true)),
               if (_saving) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              ValueListenableBuilder<bool>(
+                valueListenable: GameFx.instance.sound,
+                builder: (context, on, _) => SwitchListTile(
+                  secondary: const Icon(Icons.volume_up_rounded),
+                  title: const Text('Sound effects'),
+                  value: on,
+                  onChanged: GameFx.instance.setSound,
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: GameFx.instance.haptics,
+                builder: (context, on, _) => SwitchListTile(
+                  secondary: const Icon(Icons.vibration_rounded),
+                  title: const Text('Vibration'),
+                  value: on,
+                  onChanged: GameFx.instance.setHaptics,
+                ),
+              ),
+              const SizedBox(height: 8),
               ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined),
                 title: const Text('Privacy policy'),

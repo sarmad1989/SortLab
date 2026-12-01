@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../game_engine/puzzle_generator.dart';
 import '../../game_engine/puzzle_solver.dart';
 import '../../game_engine/puzzle_state.dart';
+import '../../ui/neon.dart';
 import '../../widgets/board_view.dart';
 import '../multiplayer/models.dart';
 
@@ -70,88 +71,168 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
 
   void _hint() {
     final solution = PuzzleSolver.solve(_board);
-    if (solution == null || solution.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No solution from here. Try undo or restart.')));
-      return;
-    }
-    final m = solution.first;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Try tube ${m.from + 1} → tube ${m.to + 1}')));
+    final msg = solution == null || solution.isEmpty
+        ? 'No solution from here. Try undo or restart.'
+        : 'Try tube ${solution.first.from + 1} → tube ${solution.first.to + 1}';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _onSolved() async {
     _watch.stop();
     setState(() => _solved = true);
     final timeMs = _watch.elapsedMilliseconds;
-    await ref.read(localStorageProvider).saveCompletion(widget.level, moves: _history.length, timeMs: timeMs);
+    final moves = _history.length;
+    final prev = ref.read(localStorageProvider).record(widget.level);
+    final newBest = prev == null || timeMs < prev.bestTimeMs;
+    await ref.read(localStorageProvider).saveCompletion(widget.level, moves: moves, timeMs: timeMs);
+    // Let the ball land and the confetti fall before the card appears.
+    await Future<void>.delayed(const Duration(milliseconds: 1300));
     if (!mounted) return;
 
-    await showDialog<void>(
+    final next = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Solved! 🎉'),
-        content: Text('Level ${widget.level}\nTime ${formatMs(timeMs)} · ${_history.length} moves'),
-        actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.share),
-            label: const Text('Challenge a friend'),
-            onPressed: () => SharePlus.instance.share(ShareParams(
-              text: '🏆 You\'ve been challenged!\n'
-                  'I solved Sort Lab level ${widget.level} in ${formatMs(timeMs)} with ${_history.length} moves. '
-                  'Beat my time!',
-            )),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              Navigator.pop(this.context);
-            },
-            child: const Text('Levels'),
-          ),
-          if (widget.level < Levels.count)
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.pushReplacement(
-                  this.context,
-                  MaterialPageRoute(builder: (_) => SinglePlayerScreen(level: widget.level + 1)),
-                );
-              },
-              child: const Text('Next'),
-            ),
-        ],
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 450),
+      transitionBuilder: (c, a, _, child) => ScaleTransition(
+        scale: CurvedAnimation(parent: a, curve: Curves.elasticOut),
+        child: FadeTransition(opacity: a, child: child),
+      ),
+      pageBuilder: (c, _, _) => _WinCard(
+        level: widget.level,
+        timeMs: timeMs,
+        moves: moves,
+        newBest: newBest,
+        hasNext: widget.level < Levels.count,
+        onShare: () => SharePlus.instance.share(ShareParams(
+          text: '🏆 You\'ve been challenged!\nI solved Sort Lab level ${widget.level} in ${formatMs(timeMs)} '
+              'with $moves moves. Beat my time!',
+        )),
       ),
     );
+    if (!mounted) return;
+    if (next == true) {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => SinglePlayerScreen(level: widget.level + 1)));
+    } else {
+      Navigator.pop(context);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Level ${widget.level}'),
-        actions: [
-          IconButton(tooltip: 'Hint', icon: const Icon(Icons.lightbulb_outline), onPressed: _solved ? null : _hint),
-          IconButton(tooltip: 'Undo', icon: const Icon(Icons.undo), onPressed: _history.isEmpty || _solved ? null : _undo),
-          IconButton(tooltip: 'Restart', icon: const Icon(Icons.refresh), onPressed: () => setState(_restart)),
-        ],
-      ),
+      appBar: AppBar(title: Text('Level ${widget.level}')),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('⏱ ${formatMs(_watch.elapsedMilliseconds)}', style: Theme.of(context).textTheme.titleMedium),
-                  Text('Moves ${_history.length}', style: Theme.of(context).textTheme.titleMedium),
-                ],
-              ),
-            ),
-            Expanded(child: BoardView(board: _board, onMove: _move, enabled: !_solved)),
-          ],
-        ),
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              StatPill(icon: Icons.timer_rounded, value: formatMs(_watch.elapsedMilliseconds)),
+              StatPill(icon: Icons.swap_vert_rounded, value: '${_history.length}', color: Neon.lime),
+            ]),
+          ),
+          Expanded(child: BoardView(board: _board, onMove: _move, enabled: !_solved)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              _RoundAction(icon: Icons.lightbulb_rounded, label: 'Hint', color: Neon.amber, onTap: _solved ? null : _hint),
+              _RoundAction(icon: Icons.undo_rounded, label: 'Undo', color: Neon.cyan, onTap: _history.isEmpty || _solved ? null : _undo),
+              _RoundAction(icon: Icons.refresh_rounded, label: 'Restart', color: Neon.pink, onTap: () => setState(_restart)),
+            ]),
+          ),
+        ]),
       ),
     );
   }
+}
+
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({required this.icon, required this.label, required this.color, required this.onTap});
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+        opacity: onTap == null ? 0.4 : 1,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            GlassCard(
+              radius: 999,
+              padding: const EdgeInsets.all(14),
+              glow: onTap == null ? null : color,
+              child: Icon(icon, color: color, size: 26),
+            ),
+            const SizedBox(height: 6),
+            Text(label, style: const TextStyle(fontSize: 12, color: Neon.textDim, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      );
+}
+
+class _WinCard extends StatelessWidget {
+  const _WinCard({
+    required this.level,
+    required this.timeMs,
+    required this.moves,
+    required this.newBest,
+    required this.hasNext,
+    required this.onShare,
+  });
+  final int level, timeMs, moves;
+  final bool newBest, hasNext;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Material(
+            type: MaterialType.transparency,
+            child: GlassCard(
+              glow: Neon.violet,
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('🏆', style: TextStyle(fontSize: 64)),
+                GradientText('Level $level solved!', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
+                if (newBest)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(gradient: Neon.goldGradient, borderRadius: BorderRadius.circular(99)),
+                      child: const Text('NEW BEST', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.2, color: Colors.black)),
+                    ),
+                  ),
+                const SizedBox(height: 18),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  StatPill(icon: Icons.timer_rounded, value: formatMs(timeMs)),
+                  const SizedBox(width: 10),
+                  StatPill(icon: Icons.swap_vert_rounded, value: '$moves moves', color: Neon.lime),
+                ]),
+                const SizedBox(height: 22),
+                if (hasNext) ...[
+                  GlowButton(label: 'Next level', icon: Icons.arrow_forward_rounded, onPressed: () => Navigator.pop(context, true)),
+                  const SizedBox(height: 10),
+                ],
+                Row(children: [
+                  Expanded(
+                    child: OutlinedButton.icon(onPressed: onShare, icon: const Icon(Icons.share_rounded), label: const Text('Challenge')),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.pop(context, false),
+                      icon: const Icon(Icons.grid_view_rounded),
+                      label: const Text('Levels'),
+                    ),
+                  ),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

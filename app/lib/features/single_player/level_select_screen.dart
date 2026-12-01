@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../game_engine/puzzle_generator.dart';
+import '../../ui/neon.dart';
 import 'single_player_screen.dart';
 
 class LevelSelectScreen extends ConsumerStatefulWidget {
@@ -13,41 +14,111 @@ class LevelSelectScreen extends ConsumerStatefulWidget {
 }
 
 class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
+  static const _tiers = ['Warm-up', 'Easy', 'Medium', 'Tricky', 'Hard', 'Expert'];
+
   @override
   Widget build(BuildContext context) {
     final storage = ref.watch(localStorageProvider);
     final unlocked = storage.highestUnlockedLevel;
-    final scheme = Theme.of(context).colorScheme;
+    final done = List.generate(Levels.count, (i) => storage.record(i + 1) != null).where((d) => d).length;
+
+    Future<void> open(int level) async {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => SinglePlayerScreen(level: level)));
+      setState(() {}); // refresh unlocks
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Levels')),
-      body: GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 72, mainAxisSpacing: 12, crossAxisSpacing: 12),
-        itemCount: Levels.count,
-        itemBuilder: (context, i) {
-          final level = i + 1;
-          final open = level <= unlocked;
-          final done = storage.record(level) != null;
-          return Material(
-            color: done ? scheme.primaryContainer : open ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: open
-                  ? () async {
-                      await Navigator.push(context, MaterialPageRoute(builder: (_) => SinglePlayerScreen(level: level)));
-                      setState(() {}); // refresh unlocks
-                    }
-                  : null,
-              child: Center(
-                child: open
-                    ? Text('$level', style: Theme.of(context).textTheme.titleMedium)
-                    : Icon(Icons.lock, size: 18, color: scheme.outline),
-              ),
+      body: CustomScrollView(slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: GlassCard(
+              child: Row(children: [
+                const Icon(Icons.auto_awesome_rounded, color: Neon.amber),
+                const SizedBox(width: 10),
+                Expanded(child: Text('$done of ${Levels.count} solved', style: const TextStyle(fontWeight: FontWeight.w700))),
+                GlowButton(
+                  label: 'Continue',
+                  height: 42,
+                  icon: Icons.play_arrow_rounded,
+                  onPressed: () => open(unlocked.clamp(1, Levels.count)),
+                ),
+              ]),
             ),
-          );
-        },
+          ),
+        ),
+        for (var tier = 0; tier < _tiers.length; tier++) ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+              child: Row(children: [
+                Text(_tiers[tier], style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(width: 8),
+                for (var d = 0; d <= tier; d++)
+                  Container(
+                    width: 7,
+                    height: 7,
+                    margin: const EdgeInsets.only(right: 3),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: Neon.balls[d % Neon.balls.length]),
+                  ),
+              ]),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 72, mainAxisSpacing: 12, crossAxisSpacing: 12),
+              itemCount: 20,
+              itemBuilder: (context, i) {
+                final level = tier * 20 + i + 1;
+                return _LevelTile(
+                  level: level,
+                  open: level <= unlocked,
+                  solved: storage.record(level) != null,
+                  current: level == unlocked,
+                  onTap: () => open(level),
+                );
+              },
+            ),
+          ),
+        ],
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ]),
+    );
+  }
+}
+
+class _LevelTile extends StatelessWidget {
+  const _LevelTile({required this.level, required this.open, required this.solved, required this.current, required this.onTap});
+  final int level;
+  final bool open, solved, current;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final decoration = BoxDecoration(
+      borderRadius: BorderRadius.circular(18),
+      gradient: solved ? Neon.primaryGradient : null,
+      color: solved ? null : (open ? Neon.glass : const Color(0x0AFFFFFF)),
+      border: Border.all(color: current ? Neon.cyan : (solved ? Colors.transparent : Neon.glassBorder), width: current ? 2 : 1),
+      boxShadow: [
+        if (current) BoxShadow(color: Neon.cyan.withValues(alpha: 0.5), blurRadius: 18),
+        if (solved) BoxShadow(color: Neon.violet.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4)),
+      ],
+    );
+    return GestureDetector(
+      onTap: open ? onTap : null,
+      child: Container(
+        decoration: decoration,
+        child: Center(
+          child: open
+              ? Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('$level', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: solved ? Colors.white : Colors.white)),
+                  if (solved) const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                ])
+              : Icon(Icons.lock_rounded, size: 18, color: Colors.white.withValues(alpha: 0.3)),
+        ),
       ),
     );
   }
