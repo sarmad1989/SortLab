@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/google_account_service.dart';
 import '../../core/config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers.dart';
+import '../multiplayer/battle_controller.dart';
 import '../multiplayer/models.dart';
 
 const _regionNames = {
@@ -57,6 +59,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     ref.invalidate(friendsProvider);
     ref.invalidate(tournamentsProvider);
     ref.invalidate(leaderboardProvider);
+  }
+
+  Future<void> _deleteAccount() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: const Text(
+          'This permanently erases your online profile: name, friend code, friends, Google link, rating, '
+          'coins, XP and tournament entries. It can\'t be undone.\n\n'
+          'Your single-player level progress stays on this phone. You\'ll continue as a new guest.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    setState(() => _saving = true);
+    try {
+      await ref.read(battleProvider.notifier).leave();
+      await ref.read(apiProvider).delete('/players/me');
+      await ref.read(signalRProvider).disconnect();
+      await ref.read(authProvider).signOutLocal();
+      _refreshAll();
+      if (!mounted) return;
+      _toast('Your account was deleted.');
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    } on ApiException catch (e) {
+      _toast('Could not delete the account: ${e.friendly}');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _google({required bool restore}) async {
@@ -158,6 +199,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const SizedBox(height: 20),
               _AccountCard(profile: p, onLink: () => _google(restore: false), onRestore: () => _google(restore: true)),
               if (_saving) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
+              const SizedBox(height: 24),
+              ListTile(
+                leading: const Icon(Icons.privacy_tip_outlined),
+                title: const Text('Privacy policy'),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () => launchUrl(Uri.parse(AppConfig.privacyPolicyUrl), mode: LaunchMode.externalApplication),
+              ),
+              ListTile(
+                leading: Icon(Icons.delete_forever_outlined, color: Theme.of(context).colorScheme.error),
+                title: Text('Delete account', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                subtitle: const Text('Erases your online profile, friends, rating and rewards'),
+                onTap: _deleteAccount,
+              ),
             ]),
           );
         },

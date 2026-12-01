@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/providers.dart';
+import 'report_dialog.dart';
 import 'social_models.dart';
 
 class FriendsScreen extends ConsumerStatefulWidget {
@@ -143,7 +144,12 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
             Text('Friends (${d.friends.length})', style: theme.textTheme.titleMedium),
             if (d.friends.isEmpty)
               const Padding(padding: EdgeInsets.all(16), child: Text('Share your code to add friends, then invite them to private rooms.')),
-            for (final f in d.friends) _FriendTile(friend: f, onRemove: () => _confirmRemove(f)),
+            for (final f in d.friends)
+              _FriendTile(
+                friend: f,
+                onRemove: () => _confirmRemove(f),
+                onReport: () => showReportDialog(context, ref, playerId: f.playerId, displayName: f.displayName),
+              ),
             if (d.outgoing.isNotEmpty) ...[
               const SizedBox(height: 24),
               Text('Sent requests', style: theme.textTheme.titleSmall),
@@ -180,9 +186,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
 }
 
 class _FriendTile extends StatelessWidget {
-  const _FriendTile({required this.friend, required this.onRemove});
+  const _FriendTile({required this.friend, required this.onRemove, required this.onReport});
   final Friend friend;
   final VoidCallback onRemove;
+  final VoidCallback onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -195,7 +202,13 @@ class _FriendTile extends StatelessWidget {
       ]),
       title: Text(friend.displayName),
       subtitle: Text('$status · ${friend.rating}'),
-      trailing: IconButton(icon: const Icon(Icons.person_remove_outlined), tooltip: 'Remove', onPressed: onRemove),
+      trailing: PopupMenuButton<String>(
+        onSelected: (v) => v == 'remove' ? onRemove() : onReport(),
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'remove', child: ListTile(leading: Icon(Icons.person_remove_outlined), title: Text('Remove friend'))),
+          PopupMenuItem(value: 'report', child: ListTile(leading: Icon(Icons.flag_outlined), title: Text('Report'))),
+        ],
+      ),
     );
   }
 }

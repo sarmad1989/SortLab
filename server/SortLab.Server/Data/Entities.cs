@@ -31,6 +31,24 @@ public static class AccountTypes
 {
     public const string Guest = "guest";
     public const string Google = "google";
+    /// <summary>Account deleted by its owner: personal data scrubbed, row kept so opponents' match history stays valid.</summary>
+    public const string Deleted = "deleted";
+}
+
+/// <summary>A player reporting another player (offensive name, cheating…). Reviewed manually.</summary>
+public sealed class PlayerReport
+{
+    public long Id { get; set; }
+    public Guid ReporterId { get; set; }
+    public Guid ReportedId { get; set; }
+    /// <summary>"name", "cheating" or "other".</summary>
+    public string Reason { get; set; } = "";
+    public string? Details { get; set; }
+    /// <summary>The reported player's display name at the time of the report.</summary>
+    public string ReportedName { get; set; } = "";
+    public Guid? MatchId { get; set; }
+    public string Status { get; set; } = "open";
+    public DateTime CreatedAt { get; set; }
 }
 
 public sealed class PlayerRefreshToken

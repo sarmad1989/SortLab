@@ -9,3 +9,6 @@ server/**/*.db-wal
 
 # Flutter app has its own app/.gitignore
 server/.env
+
+# Raw phone screenshots may show real names
+app/branding/screenshots/

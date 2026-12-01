@@ -41,7 +41,7 @@ public static partial class Endpoints
         {
             var now = clock.GetUtcNow().UtcDateTime;
             var name = req?.DisplayName?.Trim();
-            if (name is null || !DisplayNameRegex().IsMatch(name))
+            if (name is null || !DisplayNameRegex().IsMatch(name) || !NameFilter.IsAllowed(name))
                 name = $"Player_{Random.Shared.Next(1000, 9999)}";
             var player = new Player
             {
@@ -85,6 +85,7 @@ public static partial class Endpoints
             {
                 var name = req.DisplayName.Trim();
                 if (!DisplayNameRegex().IsMatch(name)) return Results.BadRequest(new ErrorResponse("invalid_display_name"));
+                if (!NameFilter.IsAllowed(name)) return Results.BadRequest(new ErrorResponse("display_name_not_allowed"));
                 p.DisplayName = name;
             }
             if (req.Region is not null)
@@ -212,6 +213,7 @@ public static partial class Endpoints
         api.MapFriendsApi();
         api.MapTournamentsApi();
         api.MapAdRewardsApi();
+        app.MapAccountApi(api);
 
         app.MapGet("/health", (MatchService matches) => Results.Ok(new { status = "ok", liveMatches = matches.LiveMatchCount }));
     }
@@ -219,7 +221,7 @@ public static partial class Endpoints
     private static IResult Conflict(string error) => Results.Conflict(new ErrorResponse(error));
 
     private static async Task<PlayerInfo?> LoadPlayerInfo(SortLabDbContext db, Guid playerId, CancellationToken ct) =>
-        await db.Players.Where(p => p.Id == playerId)
+        await db.Players.Where(p => p.Id == playerId && p.AccountType != AccountTypes.Deleted)
             .Select(p => new { p.Id, p.DisplayName, Rating = p.Stats != null ? p.Stats.Rating : 1000, p.Region, p.CountryCode })
             .SingleOrDefaultAsync(ct) is { } p
             ? new PlayerInfo(p.Id, p.DisplayName, p.Rating, p.Region ?? Regions.FromCountry(p.CountryCode))

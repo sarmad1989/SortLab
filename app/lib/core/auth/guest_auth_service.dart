@@ -117,6 +117,13 @@ class GuestAuthService {
     return true;
   }
 
+  /// Forgets this device's identity (after account deletion). The next call creates a fresh guest.
+  Future<void> signOutLocal() async {
+    _session = null;
+    await _storage.delete(key: _refreshKey);
+    await _storage.delete(key: _playerKey);
+  }
+
   Future<AuthSession> _save(String body) async {
     final s = AuthSession.fromJson(jsonDecode(body) as Map<String, dynamic>);
     _session = s;

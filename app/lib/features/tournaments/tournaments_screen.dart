@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/ads/ad_service.dart';
 import '../../core/providers.dart';
 import '../../game_engine/puzzle_state.dart';
 import '../../widgets/board_view.dart';
@@ -108,8 +109,8 @@ class _TournamentCard extends ConsumerWidget {
                       child: const Text('Play'),
                     )
                   : FilledButton.tonal(
-                      onPressed: t.bonusAvailable ? () => _bonus(context, ref) : null,
-                      child: Text(t.bonusAvailable ? '▶ Ad: +1 attempt' : 'No attempts left'),
+                      onPressed: AdService.enabled && t.bonusAvailable ? () => _bonus(context, ref) : null,
+                      child: Text(AdService.enabled && t.bonusAvailable ? '▶ Ad: +1 attempt' : 'No attempts left'),
                     ),
             ),
           ]),

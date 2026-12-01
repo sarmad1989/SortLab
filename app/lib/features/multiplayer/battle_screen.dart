@@ -7,8 +7,10 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/signalr_service.dart';
+import '../../core/ads/ad_service.dart';
 import '../../core/providers.dart';
 import '../social/friends_screen.dart';
+import '../social/report_dialog.dart';
 import '../../widgets/board_view.dart';
 import 'battle_controller.dart';
 import 'models.dart';
@@ -453,7 +455,7 @@ class _ResultsState extends ConsumerState<_Results> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Text('Balance ${_balance ?? state.reward!.coinBalance} 🪙 · Rating ${state.reward!.rating}', textAlign: TextAlign.center),
           ),
-        if (me != null && me.status != 'forfeited' && !_claimed) ...[
+        if (AdService.enabled && me != null && me.status != 'forfeited' && !_claimed) ...[
           FilledButton.tonalIcon(
             icon: const Icon(Icons.ondemand_video),
             label: Text(me.coins > 0 ? 'Watch ad: double your ${me.coins} coins' : 'Watch ad: +10 coins'),
@@ -462,8 +464,31 @@ class _ResultsState extends ConsumerState<_Results> {
           const SizedBox(height: 8),
         ],
         FilledButton(onPressed: onDone, child: const Text('Done')),
+        if (result.results.any((r) => r.playerId != myId && r.displayName != 'Deleted player'))
+          TextButton.icon(
+            icon: const Icon(Icons.flag_outlined, size: 18),
+            label: const Text('Report a player'),
+            onPressed: () => _pickAndReport(context, result),
+          ),
       ]),
     );
+  }
+
+  Future<void> _pickAndReport(BuildContext context, MatchResult result) async {
+    final others = result.results.where((r) => r.playerId != widget.myId && r.displayName != 'Deleted player').toList();
+    final picked = others.length == 1
+        ? others.first
+        : await showModalBottomSheet<ResultEntry>(
+            context: context,
+            builder: (c) => SafeArea(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const ListTile(title: Text('Who do you want to report?')),
+                for (final r in others) ListTile(leading: const Icon(Icons.person_outline), title: Text(r.displayName), onTap: () => Navigator.pop(c, r)),
+              ]),
+            ),
+          );
+    if (picked == null || !context.mounted) return;
+    await showReportDialog(context, ref, playerId: picked.playerId, displayName: picked.displayName, matchId: result.matchId);
   }
 }
 

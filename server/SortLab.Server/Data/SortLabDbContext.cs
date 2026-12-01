@@ -16,6 +16,7 @@ public sealed class SortLabDbContext(DbContextOptions<SortLabDbContext> options)
     public DbSet<PlayerFriend> Friends => Set<PlayerFriend>();
     public DbSet<Tournament> Tournaments => Set<Tournament>();
     public DbSet<TournamentAttempt> TournamentAttempts => Set<TournamentAttempt>();
+    public DbSet<PlayerReport> PlayerReports => Set<PlayerReport>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -43,6 +44,18 @@ public sealed class SortLabDbContext(DbContextOptions<SortLabDbContext> options)
             e.HasIndex(f => f.AddresseeId);
             e.HasOne(f => f.Requester).WithMany().HasForeignKey(f => f.RequesterId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(f => f.Addressee).WithMany().HasForeignKey(f => f.AddresseeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PlayerReport>(e =>
+        {
+            e.ToTable("player_reports");
+            e.Property(r => r.Reason).HasMaxLength(20);
+            e.Property(r => r.Details).HasMaxLength(500);
+            e.Property(r => r.ReportedName).HasMaxLength(30);
+            e.Property(r => r.Status).HasMaxLength(20);
+            e.HasIndex(r => new { r.ReporterId, r.ReportedId, r.Reason }).IsUnique(); // one report per reason per pair
+            e.HasIndex(r => new { r.Status, r.CreatedAt });
+            e.HasIndex(r => r.ReportedId);
         });
 
         b.Entity<Tournament>(e =>

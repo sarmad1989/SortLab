@@ -1,4 +1,4 @@
-package com.sortlab.sort_lab
+package com.sarmad.sortlab
 
 import io.flutter.embedding.android.FlutterActivity
 

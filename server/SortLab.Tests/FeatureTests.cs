@@ -223,6 +223,98 @@ public class TournamentTests
     }
 }
 
+public class PlayStoreComplianceTests
+{
+    [Fact]
+    public async Task Delete_account_erases_personal_data_and_signs_out_everywhere()
+    {
+        await using var factory = new SortLabFactory();
+        await using var alice = await TestPlayer.CreateAsync(factory, "Alice");
+        await using var bob = await TestPlayer.CreateAsync(factory, "Bob");
+
+        // Make Alice a friend of Bob and give her a report history.
+        var bobCode = (await bob.Http.GetFromJsonAsync<FriendsResponse>("/api/v1/friends"))!.MyFriendCode;
+        await alice.Http.PostAsJsonAsync("/api/v1/friends/requests", new AddFriendRequest(bobCode));
+        (await alice.Http.PostAsJsonAsync($"/api/v1/players/{bob.Auth.PlayerId}/report", new ReportRequest("name", null, null))).EnsureSuccessStatusCode();
+
+        (await alice.Http.DeleteAsync("/api/v1/players/me")).EnsureSuccessStatusCode();
+
+        // Refresh token no longer works: the account can't be used again.
+        var anon = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anon.PostAsJsonAsync("/api/v1/auth/refresh", new RefreshRequest(alice.Auth.RefreshToken))).StatusCode);
+
+        // Bob no longer sees her request.
+        Assert.Empty((await bob.Http.GetFromJsonAsync<FriendsResponse>("/api/v1/friends"))!.Incoming);
+
+        // The row is anonymised.
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SortLabDbContext>();
+        var row = db.Players.Single(p => p.Id == alice.Auth.PlayerId);
+        Assert.Equal("Deleted player", row.DisplayName);
+        Assert.Equal(AccountTypes.Deleted, row.AccountType);
+        Assert.Null(row.FriendCode);
+        Assert.Null(row.CountryCode);
+        Assert.False(db.PlayerReports.Any(r => r.ReporterId == alice.Auth.PlayerId));
+        Assert.False(db.RefreshTokens.Any(t => t.PlayerId == alice.Auth.PlayerId));
+    }
+
+    [Fact]
+    public async Task Reports_are_stored_once_and_validated()
+    {
+        await using var factory = new SortLabFactory();
+        await using var alice = await TestPlayer.CreateAsync(factory, "Alice");
+        await using var bob = await TestPlayer.CreateAsync(factory, "Bob");
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await alice.Http.PostAsJsonAsync($"/api/v1/players/{alice.Auth.PlayerId}/report", new ReportRequest("name", null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await alice.Http.PostAsJsonAsync($"/api/v1/players/{bob.Auth.PlayerId}/report", new ReportRequest("spam!", null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await alice.Http.PostAsJsonAsync($"/api/v1/players/{Guid.NewGuid()}/report", new ReportRequest("name", null, null))).StatusCode);
+
+        (await alice.Http.PostAsJsonAsync($"/api/v1/players/{bob.Auth.PlayerId}/report", new ReportRequest("cheating", "too fast", null))).EnsureSuccessStatusCode();
+        (await alice.Http.PostAsJsonAsync($"/api/v1/players/{bob.Auth.PlayerId}/report", new ReportRequest("cheating", "again", null))).EnsureSuccessStatusCode();
+
+        using var scope = factory.Services.CreateScope();
+        var report = Assert.Single(scope.ServiceProvider.GetRequiredService<SortLabDbContext>().PlayerReports);
+        Assert.Equal("Bob", report.ReportedName);
+    }
+
+    [Theory]
+    [InlineData("Sarmad", true)]
+    [InlineData("Grapefruit", true)]
+    [InlineData("Ball Master 99", true)]
+    [InlineData("F u c k", false)]
+    [InlineData("sh1t_head", false)]
+    [InlineData("Chutiya", false)]
+    [InlineData("Admin", false)]
+    [InlineData("Sort Lab Official", false)]
+    public void Name_filter(string name, bool allowed) => Assert.Equal(allowed, NameFilter.IsAllowed(name));
+
+    [Fact]
+    public async Task Offensive_display_name_is_rejected()
+    {
+        await using var factory = new SortLabFactory();
+        await using var p = await TestPlayer.CreateAsync(factory, "Player");
+        var res = await p.Http.PatchAsJsonAsync("/api/v1/players/me", new UpdateProfileRequest("b1tch", null, null));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Privacy_and_deletion_pages_are_public()
+    {
+        await using var factory = new SortLabFactory();
+        var http = factory.CreateClient();
+        var privacy = await http.GetAsync("/privacy");
+        privacy.EnsureSuccessStatusCode();
+        Assert.Equal("text/html", privacy.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("Privacy Policy", await privacy.Content.ReadAsStringAsync());
+        var delete = await http.GetStringAsync("/delete-account");
+        Assert.Contains("Delete account", delete);
+    }
+}
+
 public class TournamentPayoutOnRequestTests
 {
     [Fact]
