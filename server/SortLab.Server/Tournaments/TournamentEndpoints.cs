@@ -37,6 +37,7 @@ public static class TournamentEndpoints
         g.MapGet("/", async (ClaimsPrincipal user, TournamentService svc, SortLabDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var me = user.PlayerId();
+            await svc.FinalizeIfDueAsync(ct); // pays out ended tournaments even if the host was asleep at the deadline
             var list = new List<TournamentSummary>();
             foreach (var kind in new[] { TournamentKinds.Daily, TournamentKinds.Weekly })
             {

@@ -120,6 +120,22 @@ public sealed class TournamentService(SortLabDbContext db, IOptions<TournamentOp
             .ToList();
     }
 
+    private static long _lastFinalizeCheckTicks;
+
+    /// <summary>
+    /// Runs <see cref="FinalizeEndedAsync"/> at most once a minute. Called from tournament requests and on
+    /// startup so payouts still happen on hosts that pause the background job when idle
+    /// (Cloud Run with request-based billing scales to zero between players).
+    /// </summary>
+    public async Task FinalizeIfDueAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow().UtcTicks;
+        var last = Interlocked.Read(ref _lastFinalizeCheckTicks);
+        if (now - last < TimeSpan.TicksPerMinute) return;
+        if (Interlocked.CompareExchange(ref _lastFinalizeCheckTicks, now, last) != last) return; // another request got it
+        await FinalizeEndedAsync(ct);
+    }
+
     /// <summary>Pays prizes for every ended tournament. Idempotent; returns how many were finalised.</summary>
     public async Task<int> FinalizeEndedAsync(CancellationToken ct)
     {

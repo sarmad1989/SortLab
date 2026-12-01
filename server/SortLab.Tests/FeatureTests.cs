@@ -223,6 +223,39 @@ public class TournamentTests
     }
 }
 
+public class TournamentPayoutOnRequestTests
+{
+    [Fact]
+    public async Task Opening_tournaments_after_the_deadline_pays_prizes_without_the_background_job()
+    {
+        // Simulates Cloud Run scaled to zero: the minute timer never fires; only requests wake the server.
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var factory = new SortLabFactory
+        {
+            TestServices = s =>
+            {
+                s.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                var job = s.First(d => d.ImplementationType == typeof(TournamentFinalizerService));
+                s.Remove(job);
+            },
+        };
+        await using var solo = await TestPlayer.CreateAsync(factory, "Solo");
+
+        var daily = (await solo.Http.GetFromJsonAsync<List<TournamentSummary>>("/api/v1/tournaments"))!.Single(t => t.Kind == TournamentKinds.Daily);
+        var attempt = (await (await solo.Http.PostAsync($"/api/v1/tournaments/{daily.Id}/attempts", null)).Content.ReadFromJsonAsync<AttemptStarted>())!;
+        var board = new PuzzleState(attempt.Puzzle.Tubes, attempt.Puzzle.Capacity, attempt.Puzzle.Colors);
+        var moves = PuzzleSolver.Solve(board)!.Select(m => new[] { m.From, m.To }).ToArray();
+        clock.Advance(TimeSpan.FromSeconds(60));
+        (await solo.Http.PostAsJsonAsync($"/api/v1/tournaments/attempts/{attempt.AttemptId}/submit", new SubmitAttemptRequest(moves))).EnsureSuccessStatusCode();
+
+        clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(10));
+        await solo.Http.GetFromJsonAsync<List<TournamentSummary>>("/api/v1/tournaments"); // first visit after the deadline
+
+        var profile = (await solo.Http.GetFromJsonAsync<PlayerProfile>("/api/v1/players/me"))!;
+        Assert.Equal(300, profile.Coins); // daily 1st prize
+    }
+}
+
 public class AdRewardAndRegionTests
 {
     [Fact]

@@ -15,7 +15,7 @@ server/   ASP.NET Core (.NET 10) — REST + SignalR, EF Core (SQLite dev / Postg
 ```powershell
 # Server (http://0.0.0.0:5087, SQLite file sortlab.dev.db is created automatically)
 cd server
-dotnet test                 # 35 tests
+dotnet test                 # 36 tests
 dotnet run --project SortLab.Server
 
 # App: Android emulator reaches the host at 10.0.2.2 (the default)
@@ -127,7 +127,9 @@ Never during countdown or a live match. Debug builds use **Google's test IDs** a
 
 > Dev SQLite has no migrations: after pulling schema changes, delete `server/SortLab.Server/sortlab.dev.db` and restart.
 
-Deploy with Docker:
+**Google Cloud Run + Neon (recommended, same as English Adventure):** see [server/DEPLOY.md](server/DEPLOY.md). It starts with a cheap scale-to-zero setup for testing.
+
+Or deploy anywhere with Docker:
 ```bash
 cd server
 cp .env.example .env        # fill in POSTGRES_PASSWORD, JWT_SIGNING_KEY, TOURNAMENT_SEED_SECRET, GOOGLE_WEB_CLIENT_ID

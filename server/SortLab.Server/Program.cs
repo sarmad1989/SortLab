@@ -112,6 +112,9 @@ using (var scope = app.Services.CreateScope())
     else await db.Database.EnsureCreatedAsync();                     // throwaway SQLite file in dev/tests
     var cancelled = await scope.ServiceProvider.GetRequiredService<MatchPersistence>().CancelOrphanedMatchesAsync(CancellationToken.None);
     if (cancelled > 0) app.Logger.LogWarning("Cancelled {Count} matches left over from the previous run", cancelled);
+    // Catch up on tournaments that ended while the server was scaled to zero.
+    var paid = await scope.ServiceProvider.GetRequiredService<TournamentService>().FinalizeEndedAsync(CancellationToken.None);
+    if (paid > 0) app.Logger.LogInformation("Finalised {Count} tournaments that ended while the server was idle", paid);
 }
 
 app.UseForwardedHeaders();
