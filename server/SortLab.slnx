@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="SortLab.Engine/SortLab.Engine.csproj" />
+  <Project Path="SortLab.Server/SortLab.Server.csproj" />
+  <Project Path="SortLab.Tests/SortLab.Tests.csproj" />
+</Solution>
