@@ -1,0 +1,11 @@
+# Only server sources are needed for the image.
+app/
+.git/
+.vs/
+**/bin/
+**/obj/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+server/.env
+server/SortLab.Tests/
