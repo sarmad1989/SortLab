@@ -28,7 +28,11 @@ if ($Version) {
 }
 Write-Host "Building Sort Lab $name (build $build) for $ApiBaseUrl" -ForegroundColor Cyan
 
-# 2. Signing key must be configured
+# 2. Real AdMob ad unit ids must be filled in (app/lib/core/ads/ad_service.dart)
+$adSource = [IO.File]::ReadAllText((Join-Path $app 'lib\core\ads\ad_service.dart'))
+if ($adSource -match '/(BANNER|INTERSTITIAL|REWARDED)_ID') { throw "Real AdMob ad unit ids are still placeholders in ad_service.dart" }
+
+# 2b. Signing key must be configured
 if (-not (Test-Path (Join-Path $app 'android\key.properties'))) { throw "app\android\key.properties is missing (upload key settings)." }
 
 # 3. Build
@@ -37,7 +41,7 @@ foreach ($k in 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'ANDROID_USER_HOME', 'GRADLE_
 }
 Push-Location $app
 try {
-    & $flutter build appbundle --release "--dart-define=SORTLAB_API=$ApiBaseUrl"
+    & $flutter build appbundle --release "--dart-define=SORTLAB_API=$ApiBaseUrl" "--dart-define=REAL_ADS=true"
     if ($LASTEXITCODE -ne 0) { throw "flutter build failed" }
 } finally { Pop-Location }
 
@@ -63,14 +67,15 @@ try {
 } finally { $zip.Dispose() }
 # The server address must be baked in (a build without it can't reach the server).
 if (-not $bytes.Contains($ApiBaseUrl)) { throw "The AAB does not contain $ApiBaseUrl - do not upload it." }
-# Play Console says "No ads": the bundle must not contain an ad SDK or the advertising-ID permission.
-if ($names -match 'com/google/android/gms/ads' -or $mbytes -match 'AD_ID') { throw "The AAB contains an ad SDK or AD_ID permission, but Play Console declares 'No ads'." }
+# Ads: the real AdMob app id must be in the manifest (Play Console declares Ads = Yes, Advertising ID = Yes).
+$admobApp = 'ca-app-pub-1071035360642387~8226663624'
+if (-not ($mbytes -replace "`0", '').Contains($admobApp)) { throw "AdMob app id $admobApp not found in the manifest." }
 # Package name is permanent on Play.
 $pkg = 'com.sarmad.sortlab'
 if (-not ($mbytes -replace "`0", '').Contains($pkg)) { throw "Package name $pkg not found in the manifest." }
 
 Write-Host "Server: $ApiBaseUrl (checked)"
-Write-Host "Package: $pkg, no ad SDK (checked)"
+Write-Host "Package: $pkg, AdMob app $admobApp, real ad units (checked)"
 Write-Host ""
 Write-Host "Done: $out" -ForegroundColor Green
 Write-Host "Signed by: $($owner.Trim())"

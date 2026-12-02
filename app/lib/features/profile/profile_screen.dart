@@ -220,6 +220,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              FutureBuilder<bool>(
+                future: ref.read(adServiceProvider).privacyOptionsRequired(),
+                builder: (context, snap) => snap.data == true
+                    ? ListTile(
+                        leading: const Icon(Icons.tune_rounded),
+                        title: const Text('Privacy options (ads)'),
+                        subtitle: const Text('Change your ad consent choices'),
+                        onTap: () => ref.read(adServiceProvider).showPrivacyOptions(),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined),
                 title: const Text('Privacy policy'),

@@ -11,6 +11,10 @@
         android:label="Sort Lab"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- AdMob app ID (Sort Lab, Android). Public value, compiled into every release. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-1071035360642387~8226663624"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"

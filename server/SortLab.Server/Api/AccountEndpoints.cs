@@ -104,6 +104,8 @@ public static class AccountEndpoints
 
         // ---------- Public pages (linked from Google Play) ----------
         app.MapGet("/privacy", (IConfiguration cfg) => Results.Content(PrivacyHtml(Contact(cfg)), "text/html; charset=utf-8"));
+        // Authorises Google AdMob to sell ads in Sort Lab (IAB app-ads.txt). Set this site as the developer website in Play.
+        app.MapGet("/app-ads.txt", () => Results.Text("google.com, pub-1071035360642387, DIRECT, f08c47fec0942fa0\n", "text/plain"));
         app.MapGet("/delete-account", (IConfiguration cfg) => Results.Content(DeleteHtml(Contact(cfg)), "text/html; charset=utf-8"));
     }
 
@@ -121,7 +123,7 @@ public static class AccountEndpoints
     private static string PrivacyHtml(string email) => $$"""
         <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Sort Lab – Privacy Policy</title>{{Style}}</head><body>
-        <h1>Sort Lab – Privacy Policy</h1><small>Effective 2 December 2026</small>
+        <h1>Sort Lab – Privacy Policy</h1><small>Effective 4 December 2026</small>
         <p>Sort Lab is a ball-sorting puzzle game with online multiplayer. This policy explains what data the app and its server
         collect, why, and your choices. Contact: <a href="mailto:{{email}}">{{email}}</a>.</p>
 
@@ -134,13 +136,21 @@ public static class AccountEndpoints
         <tr><td>Friends, friend requests and reports you send</td><td>Friends features and keeping the game safe</td></tr>
         <tr><td>If you choose to link Google: your Google account ID and email address</td><td>To restore your progress on a new phone</td></tr>
         <tr><td>Technical logs (IP address, time, errors) kept by our hosting provider</td><td>Security and fixing problems</td></tr>
+        <tr><td>Advertising ID, IP address, device information and ad interactions, collected by Google AdMob</td><td>Showing ads, measuring them, preventing ad fraud; personalised ads only where you allow them</td></tr>
         </table>
-        <p>Single-player levels are stored only on your phone. Sort Lab does <b>not</b> show ads, does not use the advertising ID,
-        and does not access your location, contacts, camera, microphone or files.</p>
+        <p>Single-player levels are stored only on your phone. Sort Lab does not access your location, contacts, camera, microphone or files.</p>
+
+        <h2>Ads</h2>
+        <p>Sort Lab is free and shows ads from <b>Google AdMob</b>: banners in menus, an occasional full-screen ad between matches,
+        and optional rewarded ads you choose to watch. Ads never appear during a match. AdMob may use your device's advertising ID
+        and similar data as described in <a href="https://policies.google.com/technologies/ads">Google's advertising policy</a>
+        and <a href="https://policies.google.com/privacy">privacy policy</a>. In the EEA and UK you are asked for consent first and can
+        change it any time in <b>Profile → Privacy options (ads)</b>. You can reset or delete your advertising ID, or opt out of
+        personalised ads, in your phone's Android settings (Privacy → Ads).</p>
 
         <h2>Sharing</h2>
-        <p>We do not sell your data. It is processed only by our service providers: Google Cloud (server hosting, India region)
-        and Neon (database, Singapore). Other players see your display name, rating and game results. Data is encrypted in transit (HTTPS).</p>
+        <p>We do not sell your data. It is processed by our service providers: Google Cloud (server hosting, India region),
+        Neon (database, Singapore) and Google AdMob (ads). Other players see your display name, rating and game results. Data is encrypted in transit (HTTPS).</p>
 
         <h2>Retention and deletion</h2>
         <p>We keep your data until you delete your account. You can delete it at any time in the app: <b>Profile → Delete account</b>,

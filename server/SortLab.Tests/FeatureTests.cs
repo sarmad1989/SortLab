@@ -312,6 +312,9 @@ public class PlayStoreComplianceTests
         Assert.Contains("Privacy Policy", await privacy.Content.ReadAsStringAsync());
         var delete = await http.GetStringAsync("/delete-account");
         Assert.Contains("Delete account", delete);
+        Assert.Contains("Google AdMob", await privacy.Content.ReadAsStringAsync());
+        var appAds = await http.GetStringAsync("/app-ads.txt");
+        Assert.Equal("google.com, pub-1071035360642387, DIRECT, f08c47fec0942fa0\n", appAds);
     }
 }
 
