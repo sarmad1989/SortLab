@@ -12,17 +12,25 @@ List<Color> get ballColors => Neon.balls;
 
 /// The animated puzzle board.
 ///
-/// Tap a tube to lift its top ball, tap another to send it there: the ball flies in an arc and
-/// drops in with a bounce. Wrong moves shake the tube. Completing a tube bursts sparkles; solving
-/// the board rains confetti. Rules are decided by the caller through [onMove].
+/// - Intro: tubes rise in, balls rain down into them with a bounce (replays when [introKey] changes).
+/// - Pick: the top ball springs up and hovers with a pulsing glow ring.
+/// - Move: the ball flies in an arc with a comet trail, stretches as it falls, squashes on landing
+///   and sends a ripple through the tube.
+/// - Wrong move: the tube shakes red.
+/// - Tube complete: the tube jumps, sparkles burst and "Sorted!" floats up.
+/// - Solved: a wave of jumping tubes and confetti.
+/// Rules are decided by the caller through [onMove].
 class BoardView extends StatefulWidget {
-  const BoardView({super.key, required this.board, required this.onMove, this.enabled = true});
+  const BoardView({super.key, required this.board, required this.onMove, this.enabled = true, this.introKey});
 
   final PuzzleState board;
 
   /// Returns true if the move was accepted (the caller updates [board]).
   final bool Function(int from, int to) onMove;
   final bool enabled;
+
+  /// Change this (new level, restart, new match) to replay the intro animation.
+  final Object? introKey;
 
   @override
   State<BoardView> createState() => _BoardViewState();
@@ -34,8 +42,8 @@ class _Flight {
   final Color color;
 }
 
-class _Burst {
-  _Burst(this.controller, this.tube, this.color);
+class _Fx {
+  _Fx(this.controller, this.tube, this.color);
   final AnimationController controller;
   final int tube;
   final Color color;
@@ -60,8 +68,7 @@ class _Geo {
     double heightFor(double w) {
       final ball = w * 0.74, gap = w * 0.06;
       final tubeH = capacity * ball + (capacity - 1) * gap + w * 0.13 + w * 0.32;
-      final lift = ball * 1.35;
-      return rows * (lift + tubeH) + (rows - 1) * w * 0.3;
+      return rows * (ball * 1.35 + tubeH) + (rows - 1) * w * 0.3;
     }
 
     final h = heightFor(tubeW);
@@ -85,35 +92,55 @@ class _Geo {
   }
 }
 
+double _interval(double t, double start, double length) => ((t - start) / length).clamp(0.0, 1.0);
+
 class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   int? _selected;
   _Flight? _fly;
-  late final AnimationController _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 360))
+  int? _shakeTube;
+  bool _celebrated = false;
+  (int tube, int slot)? _landing;
+  final List<_Fx> _bursts = [];
+  final List<_Fx> _jumps = [];
+
+  late final AnimationController _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 400))
     ..addStatusListener((s) {
       if (s == AnimationStatus.completed) _land();
     });
-  late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
-  int? _shakeTube;
-  final List<_Burst> _bursts = [];
+  late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
+  late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+  late final AnimationController _hover = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+  late final AnimationController _squash = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+  late final AnimationController _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
   late final AnimationController _confetti = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
-  bool _celebrated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _intro.forward();
+  }
 
   @override
   void didUpdateWidget(covariant BoardView old) {
     super.didUpdateWidget(old);
     final b = widget.board;
-    if (!b.isSolved) _celebrated = false; // new level / restart / undo
+    if (widget.introKey != old.introKey) {
+      _celebrated = false;
+      _selected = null;
+      _intro.forward(from: 0);
+    }
+    if (!b.isSolved) _celebrated = false; // undo / restart
     final sel = _selected;
     if (!widget.enabled || (sel != null && (sel >= b.tubeCount || b.tube(sel).isEmpty))) _selected = null;
   }
 
   @override
   void dispose() {
-    _flight.dispose();
-    _shake.dispose();
-    _confetti.dispose();
-    for (final b in _bursts) {
-      b.controller.dispose();
+    for (final c in [_flight, _shake, _intro, _hover, _squash, _wave, _confetti]) {
+      c.dispose();
+    }
+    for (final f in [..._bursts, ..._jumps]) {
+      f.controller.dispose();
     }
     super.dispose();
   }
@@ -121,7 +148,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   bool _canPick(int i) => widget.board.tube(i).isNotEmpty && !widget.board.isTubeComplete(i);
 
   void _tap(int i) {
-    if (!widget.enabled) return;
+    if (!widget.enabled || _intro.isAnimating) return;
     final board = widget.board;
     final sel = _selected;
 
@@ -166,7 +193,11 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   void _land() {
     final fly = _fly;
     if (fly == null || !mounted) return;
-    setState(() => _fly = null);
+    setState(() {
+      _fly = null;
+      _landing = (fly.to, fly.toSlot);
+    });
+    _squash.forward(from: 0);
     GameFx.instance.play(Sfx.drop);
     // The caller's board may update on the next frame (online play), so check after it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -174,23 +205,25 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       final b = widget.board;
       if (b.isSolved && !_celebrated) {
         _celebrated = true;
-        _addBurst(fly.to, fly.color);
+        _spawn(_bursts, fly.to, fly.color, 750);
+        _wave.forward(from: 0);
         _confetti.forward(from: 0);
         GameFx.instance.play(Sfx.win);
       } else if (fly.to < b.tubeCount && b.isTubeComplete(fly.to)) {
-        _addBurst(fly.to, fly.color);
+        _spawn(_bursts, fly.to, fly.color, 750);
+        _spawn(_jumps, fly.to, fly.color, 1000);
         GameFx.instance.play(Sfx.complete);
       }
     });
   }
 
-  void _addBurst(int tube, Color color) {
-    final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 750));
-    final burst = _Burst(c, tube, color);
-    setState(() => _bursts.add(burst));
+  void _spawn(List<_Fx> list, int tube, Color color, int ms) {
+    final c = AnimationController(vsync: this, duration: Duration(milliseconds: ms));
+    final fx = _Fx(c, tube, color);
+    setState(() => list.add(fx));
     c.forward().whenComplete(() {
       if (!mounted) return;
-      setState(() => _bursts.remove(burst));
+      setState(() => list.remove(fx));
       c.dispose();
     });
   }
@@ -203,18 +236,86 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       final g = _Geo.compute(size, board.tubeCount, board.capacity);
 
       return AnimatedBuilder(
-        animation: _shake,
+        animation: Listenable.merge([_shake, _intro, _hover, _squash, _wave, ..._jumps.map((j) => j.controller)]),
         builder: (context, _) {
+          final n = board.tubeCount;
+          final intro = _intro.value;
+
           double shakeDx(int tube) {
             if (tube != _shakeTube || !_shake.isAnimating) return 0;
             final t = _shake.value;
-            return math.sin(t * math.pi * 6) * (1 - t) * g.tubeW * 0.14;
+            return math.sin(t * math.pi * 6) * (1 - t) * g.tubeW * 0.15;
           }
+
+          // Vertical offset of a whole tube: intro rise, completion jump, solve wave.
+          double tubeDy(int i) {
+            var dy = 0.0;
+            final ti = _interval(intro, i * 0.04, 0.4);
+            dy += (1 - Curves.easeOutBack.transform(ti)) * g.ball * 1.6;
+            for (final j in _jumps) {
+              if (j.tube == i) dy -= g.ball * 0.55 * math.sin(math.pi * Curves.easeOut.transform(j.controller.value));
+            }
+            if (_wave.isAnimating) {
+              final w = _interval(_wave.value, i / math.max(1, n) * 0.5, 0.35);
+              dy -= g.ball * 0.7 * math.sin(math.pi * w);
+            }
+            return dy;
+          }
+
+          double tubeOpacity(int i) => _interval(intro, i * 0.04, 0.25);
 
           final children = <Widget>[];
 
+          // Ripple of the latest landing (behind the balls).
+          final landing = _landing;
+          if (landing != null && _squash.isAnimating && landing.$1 < n) {
+            final p = g.slot(landing.$1, landing.$2) + Offset(0, g.ball * 0.45 + tubeDy(landing.$1));
+            final t = _squash.value;
+            children.add(Positioned(
+              left: p.dx - g.tubeW * 0.6,
+              top: p.dy - g.tubeW * 0.25,
+              width: g.tubeW * 1.2,
+              height: g.tubeW * 0.5,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: (1 - t) * 0.8,
+                  child: Transform.scale(
+                    scaleX: 0.4 + t * 0.8,
+                    scaleY: 0.4 + t * 0.6,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.all(Radius.elliptical(g.tubeW * 0.6, g.tubeW * 0.25)),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.7), width: 2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ));
+          }
+
+          // A glowing glass lab shelf under each row of tubes.
+          final rowsY = <double>{for (final o in g.origins) o.dy};
+          for (final y in rowsY) {
+            final inRow = [for (var i = 0; i < n; i++) if (g.origins[i].dy == y) g.origins[i].dx];
+            final left = inRow.reduce(math.min) - g.tubeW * 0.45;
+            final right = inRow.reduce(math.max) + g.tubeW * 1.45;
+            children.add(Positioned(
+              left: left,
+              top: y + g.tubeH + g.tubeW * 0.02,
+              width: right - left,
+              height: g.tubeW * 0.9,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: _interval(intro, 0, 0.3),
+                  child: CustomPaint(painter: _ShelfPainter()),
+                ),
+              ),
+            ));
+          }
+
           // Tubes (also the tap targets, including the space above them).
-          for (var i = 0; i < board.tubeCount; i++) {
+          for (var i = 0; i < n; i++) {
             final o = g.origins[i];
             final complete = board.isTubeComplete(i);
             final tint = complete ? Neon.balls[board.tube(i).first % Neon.balls.length] : null;
@@ -226,12 +327,15 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _tap(i),
-                child: Transform.translate(
-                  offset: Offset(shakeDx(i), 0),
-                  child: Padding(
-                    padding: EdgeInsets.only(top: g.lift, left: g.tubeW * 0.15, right: g.tubeW * 0.15, bottom: g.tubeW * 0.15),
-                    child: CustomPaint(
-                      painter: _TubePainter(selected: _selected == i, completeColor: tint, invalid: _shakeTube == i && _shake.isAnimating),
+                child: Opacity(
+                  opacity: tubeOpacity(i),
+                  child: Transform.translate(
+                    offset: Offset(shakeDx(i), tubeDy(i)),
+                    child: Padding(
+                      padding: EdgeInsets.only(top: g.lift, left: g.tubeW * 0.15, right: g.tubeW * 0.15, bottom: g.tubeW * 0.15),
+                      child: CustomPaint(
+                        painter: _TubePainter(selected: _selected == i, completeColor: tint, invalid: _shakeTube == i && _shake.isAnimating),
+                      ),
                     ),
                   ),
                 ),
@@ -239,69 +343,169 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             ));
           }
 
-          // Balls resting in tubes (the top ball of the selected tube floats above it).
-          for (var i = 0; i < board.tubeCount; i++) {
+          // Pulsing glow ring under the hovering (selected) ball.
+          final sel = _selected;
+          if (sel != null && sel < n && board.tube(sel).isNotEmpty) {
+            final p = g.liftPos(sel);
+            final pulse = 0.5 + 0.5 * math.sin(_hover.value * 2 * math.pi);
+            final c = Neon.balls[board.tube(sel).last % Neon.balls.length];
+            final r = g.ball * (0.75 + 0.15 * pulse);
+            children.add(Positioned(
+              left: p.dx - r,
+              top: p.dy - r + tubeDy(sel),
+              width: r * 2,
+              height: r * 2,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: c.withValues(alpha: 0.35 + 0.4 * pulse), width: 2),
+                    boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35 * pulse), blurRadius: 18)],
+                  ),
+                ),
+              ),
+            ));
+          }
+
+          // Balls resting in tubes (the top ball of the selected tube hovers above it).
+          for (var i = 0; i < n; i++) {
             final balls = board.tube(i);
             for (var k = 0; k < balls.length; k++) {
               final fly = _fly;
               if (fly != null && ((i == fly.from && k == fly.fromSlot) || (i == fly.to && k == fly.toSlot))) continue;
               final lifted = _selected == i && k == balls.length - 1;
               final p = lifted ? g.liftPos(i) : g.slot(i, k);
+
+              // Intro: each ball rains down into its tube, staggered by tube and height.
+              final tb = _interval(intro, 0.12 + i * 0.045 + k * 0.06, 0.42);
+              final introDy = -(1 - Curves.bounceOut.transform(tb)) * (p.dy + g.ball);
+              final hoverDy = lifted ? math.sin(_hover.value * 2 * math.pi) * g.ball * 0.08 : 0.0;
+
+              // Squash & stretch on the ball that just landed.
+              var sx = 1.0, sy = 1.0;
+              if (landing != null && landing.$1 == i && landing.$2 == k && _squash.isAnimating) {
+                final s = math.sin(math.pi * _squash.value) * (1 - _squash.value);
+                sx = 1 + 0.28 * s;
+                sy = 1 - 0.24 * s;
+              }
+
               children.add(AnimatedPositioned(
                 key: ValueKey('b$i-$k'),
-                duration: Duration(milliseconds: lifted ? 220 : 160),
+                duration: Duration(milliseconds: lifted ? 240 : 170),
                 curve: lifted ? Curves.easeOutBack : Curves.easeIn,
                 left: p.dx - g.ball / 2,
                 top: p.dy - g.ball / 2,
                 width: g.ball,
                 height: g.ball,
                 child: IgnorePointer(
-                  child: Transform.translate(
-                    offset: Offset(shakeDx(i), 0),
-                    child: NeonBall(color: Neon.balls[balls[k] % Neon.balls.length], size: g.ball, glow: lifted ? 1.6 : 1),
+                  child: Opacity(
+                    opacity: tb > 0 ? 1 : 0,
+                    child: Transform.translate(
+                      offset: Offset(shakeDx(i), tubeDy(i) + introDy + hoverDy),
+                      child: Transform(
+                        alignment: Alignment.bottomCenter,
+                        transform: Matrix4.diagonal3Values(sx, sy, 1),
+                        child: NeonBall(color: Neon.balls[balls[k] % Neon.balls.length], size: g.ball, glow: lifted ? 1.8 : 1),
+                      ),
+                    ),
                   ),
                 ),
               ));
             }
           }
 
-          // The ball in flight: arc from above the source tube to above the target, then drop with a bounce.
+          // The ball in flight: arc with a comet trail, then a stretched drop with a bounce.
           final fly = _fly;
           if (fly != null) {
             children.add(AnimatedBuilder(
               animation: _flight,
               builder: (context, _) {
-                final t = _flight.value;
                 final a = g.liftPos(fly.from), b = g.liftPos(fly.to), end = g.slot(fly.to, fly.toSlot);
-                Offset p;
-                const split = 0.58;
-                if (t < split) {
-                  final u = Curves.easeInOut.transform(t / split);
-                  final control = Offset((a.dx + b.dx) / 2, math.min(a.dy, b.dy) - g.ball * 1.4);
-                  p = Offset(
-                    (1 - u) * (1 - u) * a.dx + 2 * (1 - u) * u * control.dx + u * u * b.dx,
-                    (1 - u) * (1 - u) * a.dy + 2 * (1 - u) * u * control.dy + u * u * b.dy,
-                  );
-                } else {
-                  final u = Curves.bounceOut.transform((t - split) / (1 - split));
-                  p = Offset.lerp(b, end, u)!;
+                const split = 0.55;
+                Offset at(double t) {
+                  t = t.clamp(0.0, 1.0);
+                  if (t < split) {
+                    final u = Curves.easeInOut.transform(t / split);
+                    final control = Offset((a.dx + b.dx) / 2, math.min(a.dy, b.dy) - g.ball * 1.6);
+                    return Offset(
+                      (1 - u) * (1 - u) * a.dx + 2 * (1 - u) * u * control.dx + u * u * b.dx,
+                      (1 - u) * (1 - u) * a.dy + 2 * (1 - u) * u * control.dy + u * u * b.dy,
+                    );
+                  }
+                  return Offset.lerp(b, end, Curves.bounceOut.transform((t - split) / (1 - split)))!;
                 }
-                return Positioned(
-                  left: p.dx - g.ball / 2,
-                  top: p.dy - g.ball / 2,
-                  width: g.ball,
-                  height: g.ball,
-                  child: IgnorePointer(child: NeonBall(color: fly.color, size: g.ball, glow: 1.6)),
-                );
+
+                final t = _flight.value;
+                final p = at(t);
+                // Stretch while falling fast in the drop segment.
+                final falling = t > split && t < split + 0.18;
+                final stretch = falling ? 1.18 : 1.0;
+                return Stack(clipBehavior: Clip.none, children: [
+                  for (var j = 4; j >= 1; j--)
+                    if (t - j * 0.035 > 0 && t < split + 0.1)
+                      Positioned(
+                        left: at(t - j * 0.035).dx - g.ball * (0.5 - j * 0.05),
+                        top: at(t - j * 0.035).dy - g.ball * (0.5 - j * 0.05),
+                        width: g.ball * (1 - j * 0.1),
+                        height: g.ball * (1 - j * 0.1),
+                        child: IgnorePointer(
+                          child: Opacity(
+                            opacity: 0.32 * (1 - j / 5),
+                            child: NeonBall(color: fly.color, size: g.ball * (1 - j * 0.1), glow: 0.6),
+                          ),
+                        ),
+                      ),
+                  Positioned(
+                    left: p.dx - g.ball / 2,
+                    top: p.dy - g.ball / 2,
+                    width: g.ball,
+                    height: g.ball,
+                    child: IgnorePointer(
+                      child: Transform(
+                        alignment: Alignment.center,
+                        transform: Matrix4.diagonal3Values(2 - stretch, stretch, 1),
+                        child: NeonBall(color: fly.color, size: g.ball, glow: 1.8),
+                      ),
+                    ),
+                  ),
+                ]);
               },
             ));
           }
 
+          // Sparkle bursts and floating "Sorted!".
           for (final burst in _bursts) {
             children.add(Positioned.fill(
               child: IgnorePointer(
                 child: CustomPaint(
                   painter: SparkleBurstPainter(progress: burst.controller, origin: g.rim(burst.tube), color: burst.color, scale: g.tubeW),
+                ),
+              ),
+            ));
+          }
+          for (final j in _jumps) {
+            final t = j.controller.value;
+            final rim = g.rim(j.tube);
+            children.add(Positioned(
+              left: rim.dx - 80,
+              top: rim.dy - g.lift - g.ball * 0.6 - t * g.ball * 1.6,
+              width: 160,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: t < 0.75 ? 1 : (1 - t) / 0.25,
+                  child: Transform.scale(
+                    scale: 0.6 + 0.5 * Curves.elasticOut.transform(math.min(1, t * 2.5)),
+                    child: Text(
+                      'Sorted!',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        shadows: [Shadow(color: j.color, blurRadius: 12), Shadow(color: j.color, blurRadius: 24)],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ));
@@ -313,6 +517,47 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       );
     });
   }
+}
+
+/// Glass shelf with a neon edge and a soft reflection glow underneath.
+class _ShelfPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final slabH = size.height * 0.3;
+    final slab = RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, w, slabH), Radius.circular(slabH / 2));
+
+    // Reflection glow spilling below the shelf.
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.05, slabH * 0.5, w * 0.9, size.height - slabH * 0.5),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Neon.violet.withValues(alpha: 0.28), Neon.violet.withValues(alpha: 0)],
+        ).createShader(Rect.fromLTWH(0, slabH * 0.5, w, size.height))
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, slabH * 0.8),
+    );
+    // Glass slab.
+    canvas.drawRRect(
+      slab,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.white.withValues(alpha: 0.18), Colors.white.withValues(alpha: 0.04)],
+        ).createShader(slab.outerRect),
+    );
+    // Neon top edge (cyan → violet → pink).
+    final edge = Rect.fromLTWH(slabH * 0.4, 0, w - slabH * 0.8, math.max(2, slabH * 0.16));
+    final edgePaint = Paint()..shader = const LinearGradient(colors: [Neon.cyan, Neon.violet, Neon.pink]).createShader(edge);
+    canvas.drawRRect(RRect.fromRectAndRadius(edge.inflate(slabH * 0.12), Radius.circular(slabH)),
+        Paint()..shader = edgePaint.shader..maskFilter = MaskFilter.blur(BlurStyle.normal, slabH * 0.35));
+    canvas.drawRRect(RRect.fromRectAndRadius(edge, Radius.circular(slabH)), edgePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShelfPainter old) => false;
 }
 
 /// Frosted glass test tube with an open rim and a shine stripe. Glows when selected or complete.
@@ -351,7 +596,6 @@ class _TubePainter extends CustomPainter {
       );
     }
 
-    // Glass fill (closed shape for the fill only).
     final fill = Path.from(body)..close();
     canvas.drawPath(
       fill,
@@ -367,7 +611,16 @@ class _TubePainter extends CustomPainter {
         ).createShader(Offset.zero & size),
     );
     if (completeColor != null) {
-      canvas.drawPath(fill, Paint()..color = completeColor!.withValues(alpha: 0.14));
+      // Liquid-like glow rising from the bottom of a completed tube.
+      canvas.drawPath(
+        fill,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [completeColor!.withValues(alpha: 0.35), completeColor!.withValues(alpha: 0.02)],
+          ).createShader(Offset.zero & size),
+      );
     }
 
     canvas.drawPath(
@@ -379,13 +632,11 @@ class _TubePainter extends CustomPainter {
         ..color = edge,
     );
 
-    // Rim.
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTWH(-w * 0.1, -w * 0.02, w * 1.2, w * 0.1), Radius.circular(w * 0.05)),
       Paint()..color = edge,
     );
 
-    // Shine stripe.
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.16, w * 0.22, w * 0.09, h * 0.62), Radius.circular(w * 0.05)),
       Paint()..color = Colors.white.withValues(alpha: 0.22),

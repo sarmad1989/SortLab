@@ -1,0 +1,174 @@
+// Renders Google Play screenshots of the real screens at 1080x1920 (no phone needed).
+//   $env:STORE_SHOTS='1'; flutter test test/store_screenshots_test.dart --update-goldens
+// Output: test/store_shots/*.png (git-ignored). Then frame them: python tools/make_screenshots.py
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sort_lab/core/auth/guest_auth_service.dart';
+import 'package:sort_lab/core/fx/game_fx.dart';
+import 'package:sort_lab/core/network/signalr_service.dart';
+import 'package:sort_lab/core/providers.dart';
+import 'package:sort_lab/core/storage/local_storage.dart';
+import 'package:sort_lab/features/home/home_screen.dart';
+import 'package:sort_lab/features/multiplayer/battle_controller.dart';
+import 'package:sort_lab/features/multiplayer/battle_screen.dart';
+import 'package:sort_lab/features/multiplayer/models.dart';
+import 'package:sort_lab/features/single_player/level_select_screen.dart';
+import 'package:sort_lab/features/single_player/single_player_screen.dart';
+import 'package:sort_lab/features/social/social_models.dart';
+import 'package:sort_lab/game_engine/puzzle_generator.dart';
+import 'package:sort_lab/game_engine/puzzle_solver.dart';
+import 'package:sort_lab/game_engine/puzzle_state.dart';
+import 'package:sort_lab/ui/neon.dart';
+import 'package:sort_lab/widgets/board_view.dart';
+
+class _FakeAuth extends GuestAuthService {
+  @override
+  AuthSession? get current => AuthSession(
+      playerId: 'me', displayName: 'Sarmad', accessToken: 'x', refreshToken: 'x', expiresAt: DateTime.now().add(const Duration(hours: 1)));
+}
+
+class _FakeBattle extends BattleController {
+  _FakeBattle(this._state);
+  final BattleState _state;
+  @override
+  BattleState build() => _state;
+}
+
+Future<void> _loadFonts() async {
+  Future<void> load(String family, List<String> files) async {
+    final loader = FontLoader(family);
+    for (final f in files) {
+      if (File(f).existsSync()) loader.addFont(Future.value(ByteData.sublistView(File(f).readAsBytesSync())));
+    }
+    await loader.load();
+  }
+
+  await load('Roboto', [r'C:\Windows\Fonts\segoeui.ttf', r'C:\Windows\Fonts\segoeuib.ttf', r'C:\Windows\Fonts\seguisb.ttf']);
+  await load('MaterialIcons', [r'D:\dev\flutter\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf']);
+  await load('Emoji', [r'C:\Windows\Fonts\seguiemj.ttf']);
+}
+
+/// The app theme with explicit fonts (tests don't pick up platform default fonts everywhere).
+ThemeData _theme() {
+  final t = Neon.theme();
+  return t.copyWith(
+    textTheme: t.textTheme.apply(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji']),
+    appBarTheme: t.appBarTheme.copyWith(
+      titleTextStyle: t.appBarTheme.titleTextStyle?.copyWith(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji']),
+    ),
+  );
+}
+
+PuzzleState _midGame(int seed, int difficulty, double fraction) {
+  final b = PuzzleGenerator.generate(seed, PuzzleSpec.forDifficulty(difficulty));
+  final s = PuzzleSolver.solve(b)!;
+  for (final m in s.take((s.length * fraction).round())) {
+    b.applyMove(m.from, m.to);
+  }
+  return b;
+}
+
+List<List<int>> _fog(PuzzleState b) => [
+      for (var i = 0; i < b.tubeCount; i++)
+        b.isTubeComplete(i) ? b.tube(i).toList() : List.filled(b.tube(i).length, -1),
+    ];
+
+void main() {
+  final enabled = Platform.environment['STORE_SHOTS'] == '1';
+
+  setUpAll(() async {
+    if (enabled) await _loadFonts();
+    GameFx.instance.sound.value = false; // no audio plugin in tests
+    GameFx.instance.haptics.value = false;
+  });
+
+  Future<void> shoot(WidgetTester tester, String name, Widget screen, List<Override> overrides,
+      {Future<void> Function()? after}) async {
+    tester.view.physicalSize = const Size(1080, 1920);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      final ctx = tester.binding.rootElement;
+      if (ctx != null) await precacheImage(const AssetImage('assets/images/logo.png'), ctx);
+    });
+    await tester.pumpWidget(ProviderScope(
+      overrides: [authProvider.overrideWithValue(_FakeAuth()), ...overrides],
+      child: MaterialApp(
+        theme: _theme(),
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) => DefaultTextStyle.merge(
+          style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Emoji']),
+          child: child!,
+        ),
+        home: screen,
+      ),
+    ));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300))); // decode images
+    await tester.pump(const Duration(milliseconds: 1600)); // intros finished
+    if (after != null) await after();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('store_shots/$name.png'));
+  }
+
+  testWidgets('home', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = await LocalStorage.open();
+    await shoot(tester, '01-home', const HomeScreen(), [
+      localStorageProvider.overrideWithValue(storage),
+      profileProvider.overrideWith((ref) async => PlayerProfile(
+          playerId: 'me', displayName: 'Sarmad', coins: 1250, totalXp: 900, totalMatches: 31, totalWins: 22, rating: 1186, accountType: 'guest')),
+      friendsProvider.overrideWith((ref) async => FriendsData(myFriendCode: 'K7PX2QMA', friends: [], incoming: [], outgoing: [])),
+    ]);
+  }, skip: !enabled);
+
+  testWidgets('level', (tester) async {
+    SharedPreferences.setMockInitialValues({'levels.unlocked': 38});
+    final storage = await LocalStorage.open();
+    await shoot(tester, '02-level', const SinglePlayerScreen(level: 37), [localStorageProvider.overrideWithValue(storage)],
+        after: () async {
+      // Lift a ball so the hover glow shows.
+      final tubes = find.descendant(of: find.byType(BoardView), matching: find.byType(GestureDetector));
+      await tester.tap(tubes.at(1), warnIfMissed: false);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 20)); // let the lift animation run frame by frame
+      }
+    });
+  }, skip: !enabled);
+
+  testWidgets('levels', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'levels.unlocked': 24,
+      for (var l = 1; l < 24; l++) ...{'levels.$l.moves': 20, 'levels.$l.time': 60000},
+    });
+    final storage = await LocalStorage.open();
+    await shoot(tester, '05-levels', const LevelSelectScreen(), [localStorageProvider.overrideWithValue(storage)]);
+  }, skip: !enabled);
+
+  testWidgets('battle', (tester) async {
+    final mine = _midGame(7, 3, 0.75);
+    final zara = _midGame(7, 3, 0.45);
+    final now = DateTime.now().toUtc();
+    final state = BattleState(
+      phase: BattlePhase.playing,
+      matchType: MatchType.oneVsOne,
+      matchId: 'm1',
+      maxPlayers: 2,
+      board: mine,
+      moves: 21,
+      progress: mine.progress,
+      endsAt: now.add(const Duration(seconds: 52)),
+      hubStatus: HubStatus.connected,
+      players: [
+        PlayerSummary(playerId: 'me', displayName: 'Sarmad', position: 1, connected: true, status: 'playing', progress: mine.progress, moves: 21),
+        PlayerSummary(
+            playerId: 'zara', displayName: 'Zara', position: 2, connected: true, status: 'playing', progress: zara.progress, moves: 14, fog: _fog(zara)),
+      ],
+    );
+    await shoot(tester, '03-battle', const BattleScreen(), [battleProvider.overrideWith(() => _FakeBattle(state))]);
+  }, skip: !enabled);
+}

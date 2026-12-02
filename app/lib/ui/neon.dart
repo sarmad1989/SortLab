@@ -197,12 +197,43 @@ class _AuroraPainter extends CustomPainter {
     glow(const Color(0xFF06B6D4), 0.85 + 0.1 * math.cos(t * 0.8), 0.55 + 0.08 * math.sin(t), 0.40);
     glow(const Color(0xFFEC4899), 0.3 + 0.15 * math.cos(t * 0.6), 0.92 + 0.05 * math.sin(t * 1.7), 0.38);
 
+    // Soft bokeh lights drifting slowly upwards.
+    for (final (i, (x, y, r, phase)) in _bokeh.indexed) {
+      final yy = ((y - anim.value * (0.15 + phase * 0.2)) % 1.0 + 1.0) % 1.0;
+      final center = Offset((x + 0.03 * math.sin(t + phase * 6)) * size.width, yy * size.height);
+      final radius = r * size.shortestSide;
+      final c = Neon.balls[i % Neon.balls.length];
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = RadialGradient(colors: [c.withValues(alpha: 0.13), c.withValues(alpha: 0.05), c.withValues(alpha: 0)], stops: const [0, 0.7, 1])
+              .createShader(Rect.fromCircle(center: center, radius: radius)),
+      );
+    }
+
     final star = Paint()..color = Colors.white;
     for (final (x, y, r, phase) in _stars) {
       final a = 0.15 + 0.35 * (0.5 + 0.5 * math.sin(t * 2 + phase * 6.28));
       canvas.drawCircle(Offset(x * size.width, y * size.height), r, star..color = Colors.white.withValues(alpha: a));
     }
+
+    // Vignette: darker edges pull the eye to the centre.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          radius: 0.95,
+          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.45)],
+          stops: const [0.55, 1],
+        ).createShader(rect),
+    );
   }
+
+  static final _bokeh = List.generate(12, (i) {
+    final r = math.Random(i * 4513 + 11);
+    return (r.nextDouble(), r.nextDouble(), 0.04 + r.nextDouble() * 0.09, r.nextDouble());
+  });
 
   @override
   bool shouldRepaint(covariant _AuroraPainter old) => false;
@@ -263,8 +294,16 @@ class GlowButton extends StatefulWidget {
   State<GlowButton> createState() => _GlowButtonState();
 }
 
-class _GlowButtonState extends State<GlowButton> {
+class _GlowButtonState extends State<GlowButton> with SingleTickerProviderStateMixin {
   bool _down = false;
+  // A sweep of light crosses the button every few seconds.
+  late final AnimationController _shine = AnimationController(vsync: this, duration: const Duration(milliseconds: 3400))..repeat();
+
+  @override
+  void dispose() {
+    _shine.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -291,13 +330,49 @@ class _GlowButtonState extends State<GlowButton> {
               borderRadius: BorderRadius.circular(widget.height / 2),
               boxShadow: [BoxShadow(color: glowColor.withValues(alpha: 0.5), blurRadius: 22, offset: const Offset(0, 6))],
             ),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              if (widget.icon != null) ...[Icon(widget.icon, color: Colors.white), const SizedBox(width: 10)],
-              Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(widget.label, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
-                if (widget.subtitle != null)
-                  Text(widget.subtitle!, style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 12, fontWeight: FontWeight.w500)),
-              ]),
+            child: Stack(children: [
+              Center(
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (widget.icon != null) ...[Icon(widget.icon, color: Colors.white), const SizedBox(width: 10)],
+                  Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(widget.label, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
+                    if (widget.subtitle != null)
+                      Text(widget.subtitle!, style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 12, fontWeight: FontWeight.w500)),
+                  ]),
+                ]),
+              ),
+              if (enabled)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(widget.height / 2),
+                      child: AnimatedBuilder(
+                        animation: _shine,
+                        builder: (context, _) {
+                          final t = _shine.value;
+                          if (t > 0.4) return const SizedBox.shrink(); // rest of the cycle: no shine
+                          return Align(
+                            alignment: Alignment(-1.6 + 3.2 * (t / 0.4), 0),
+                            child: Transform.rotate(
+                              angle: 0.4,
+                              child: Container(
+                                width: widget.height * 0.7,
+                                height: widget.height * 2,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(colors: [
+                                    Colors.white.withValues(alpha: 0),
+                                    Colors.white.withValues(alpha: 0.35),
+                                    Colors.white.withValues(alpha: 0),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
             ]),
           ),
         ),
@@ -322,7 +397,8 @@ class GradientText extends StatelessWidget {
       );
 }
 
-/// Glowing glossy ball.
+/// Glossy gem-like marble: deep colour core, light bouncing up inside from below,
+/// crisp specular highlight with a sparkle, dark rim and a soft neon halo.
 class NeonBall extends StatelessWidget {
   const NeonBall({super.key, required this.color, required this.size, this.glow = 1});
   final Color color;
@@ -330,30 +406,76 @@ class NeonBall extends StatelessWidget {
   final double glow;
 
   @override
-  Widget build(BuildContext context) {
-    final light = Color.lerp(color, Colors.white, 0.55)!;
-    final dark = Color.lerp(color, Colors.black, 0.35)!;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(center: const Alignment(-0.35, -0.4), radius: 0.95, colors: [light, color, dark], stops: const [0, 0.55, 1]),
-        boxShadow: [BoxShadow(color: color.withValues(alpha: 0.55 * glow), blurRadius: size * 0.45, spreadRadius: -size * 0.05)],
-      ),
-      child: Align(
-        alignment: const Alignment(-0.38, -0.5),
-        child: Container(
-          width: size * 0.32,
-          height: size * 0.2,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.75),
-            borderRadius: BorderRadius.all(Radius.elliptical(size * 0.16, size * 0.1)),
-          ),
-        ),
-      ),
+  Widget build(BuildContext context) =>
+      SizedBox(width: size, height: size, child: CustomPaint(painter: _BallPainter(color, glow)));
+}
+
+class _BallPainter extends CustomPainter {
+  _BallPainter(this.color, this.glow);
+  final Color color;
+  final double glow;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = s.width / 2;
+    final c = Offset(r, r);
+    final rect = Rect.fromCircle(center: c, radius: r);
+
+    // Neon halo.
+    canvas.drawCircle(c, r * 0.95,
+        Paint()..color = color.withValues(alpha: 0.5 * glow)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.55 * glow));
+
+    // Body: lit from the top-left, deep at the edges.
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.32, -0.38),
+          radius: 1.05,
+          colors: [Color.lerp(color, Colors.white, 0.62)!, color, Color.lerp(color, Colors.black, 0.5)!],
+          stops: const [0, 0.48, 1],
+        ).createShader(rect),
     );
+
+    // Light bouncing up inside from below (makes it feel like glass, not plastic).
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0.1, 0.75),
+          radius: 0.6,
+          colors: [Color.lerp(color, Colors.white, 0.45)!.withValues(alpha: 0.75), color.withValues(alpha: 0)],
+        ).createShader(rect),
+    );
+
+    // Dark rim for definition.
+    canvas.drawCircle(
+      c,
+      r - r * 0.03,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.06
+        ..color = Color.lerp(color, Colors.black, 0.55)!.withValues(alpha: 0.45),
+    );
+
+    // Specular highlight (tilted ellipse) and a tiny sparkle.
+    canvas.save();
+    canvas.translate(c.dx - r * 0.33, c.dy - r * 0.4);
+    canvas.rotate(-0.55);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: r * 0.7, height: r * 0.38),
+      Paint()
+        ..shader = RadialGradient(colors: [Colors.white.withValues(alpha: 0.95), Colors.white.withValues(alpha: 0)])
+            .createShader(Rect.fromCenter(center: Offset.zero, width: r * 0.7, height: r * 0.38)),
+    );
+    canvas.restore();
+    canvas.drawCircle(c + Offset(r * 0.38, -r * 0.12), r * 0.07, Paint()..color = Colors.white.withValues(alpha: 0.75));
   }
+
+  @override
+  bool shouldRepaint(covariant _BallPainter old) => old.color != color || old.glow != glow;
 }
 
 /// Small glass pill used for HUD values (timer, moves, progress).

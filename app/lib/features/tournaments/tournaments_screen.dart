@@ -279,7 +279,7 @@ class _TournamentPlayScreenState extends ConsumerState<TournamentPlayScreen> {
                               style: TextStyle(color: remaining.inSeconds < 30 ? Colors.red : null)),
                         ]),
                       ),
-                      Expanded(child: BoardView(board: _board!, onMove: _move, enabled: !_done)),
+                      Expanded(child: BoardView(board: _board!, onMove: _move, enabled: !_done, introKey: _attemptId)),
                       if (_submitting) const LinearProgressIndicator(),
                     ]),
         ),

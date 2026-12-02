@@ -340,7 +340,7 @@ class _Race extends StatelessWidget {
             Positioned.fill(
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: BoardView(board: board, onMove: onMove, enabled: !state.finished && secs > 0),
+                child: BoardView(board: board, onMove: onMove, enabled: !state.finished && secs > 0, introKey: state.matchId),
               ),
             ),
           if (state.finished)

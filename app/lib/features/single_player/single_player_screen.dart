@@ -26,6 +26,7 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
   final _watch = Stopwatch();
   Timer? _ticker;
   bool _solved = false;
+  int _restarts = 0;
 
   @override
   void initState() {
@@ -43,6 +44,7 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
   }
 
   void _restart() {
+    _restarts++;
     _board = Levels.build(widget.level);
     _history.clear();
     _solved = false;
@@ -131,7 +133,7 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
               StatPill(icon: Icons.swap_vert_rounded, value: '${_history.length}', color: Neon.lime),
             ]),
           ),
-          Expanded(child: BoardView(board: _board, onMove: _move, enabled: !_solved)),
+          Expanded(child: BoardView(board: _board, onMove: _move, enabled: !_solved, introKey: '${widget.level}-$_restarts')),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [

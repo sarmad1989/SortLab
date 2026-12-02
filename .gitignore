@@ -12,3 +12,5 @@ server/.env
 
 # Raw phone screenshots may show real names
 app/branding/screenshots/
+
+app/test/store_shots/
