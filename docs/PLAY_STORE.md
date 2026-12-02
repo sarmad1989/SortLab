@@ -8,7 +8,17 @@
 | Privacy policy | https://sortlab-501644792458.asia-south1.run.app/privacy |
 | Account deletion | https://sortlab-501644792458.asia-south1.run.app/delete-account |
 | Contact email | sarmad.rehman89@gmail.com |
-| Ads | **No** in 1.0.0. The AdMob SDK is not in the build; `tools\build-release.ps1` refuses to build one with an ad SDK. |
+| Ads | 1.0.0: none. **1.1.0+: Google AdMob** (app `ca-app-pub-1071035360642387~8226663624`; units: Menu banner `/4710712561`, After match `/4703632842`, Rewards `/2012609064`). Play builds use real units (`REAL_ADS=true` in `tools\build-release.ps1`); every other build shows Google test ads. |
+| app-ads.txt | https://sortlab-501644792458.asia-south1.run.app/app-ads.txt (set that site as the **Website** in Store settings) |
+
+## Ads switch-over (from version 1.1.0)
+
+Before sending 1.1.0 (the first build with ads) for review, change in Play Console:
+- **App content → Ads:** *Yes, my app contains ads*.
+- **App content → Advertising ID:** *Yes*; purposes **Advertising or marketing** and **Analytics**.
+- **Data safety → Data types:** also tick **Device or other IDs** (collected **and shared** with Google AdMob; purposes Advertising or marketing, Analytics, Fraud prevention). The "Is data shared" answer becomes **Yes**.
+- **Store settings → Store listing contact details → Website:** `https://sortlab-501644792458.asia-south1.run.app` (AdMob reads `/app-ads.txt` from it).
+- After the public launch: AdMob → Apps → Sort Lab → App settings → **Add app store details** to link it to Google Play.
 
 ## 1. Create the app
 Play Console → **Create app**
