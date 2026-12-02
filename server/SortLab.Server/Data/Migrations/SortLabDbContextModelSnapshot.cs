@@ -251,6 +251,10 @@ namespace SortLab.Server.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<int>("DailyStreak")
+                        .HasColumnType("integer")
+                        .HasColumnName("daily_streak");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -262,6 +266,21 @@ namespace SortLab.Server.Data.Migrations
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
+                    b.Property<string>("EquippedBackground")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("equipped_background");
+
+                    b.Property<string>("EquippedBall")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("equipped_ball");
+
+                    b.Property<string>("EquippedTube")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("equipped_tube");
+
                     b.Property<string>("FriendCode")
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
@@ -272,9 +291,17 @@ namespace SortLab.Server.Data.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("google_subject");
 
+                    b.Property<DateTime?>("LastDailyClaimAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_daily_claim_at");
+
                     b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
+
+                    b.Property<int>("MaxLevelSolved")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_level_solved");
 
                     b.Property<string>("Region")
                         .HasMaxLength(5)
@@ -302,6 +329,37 @@ namespace SortLab.Server.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("players", (string)null);
+                });
+
+            modelBuilder.Entity("SortLab.Server.Data.PlayerAchievement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.Property<DateTime>("UnlockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("unlocked_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("player_achievements", (string)null);
                 });
 
             modelBuilder.Entity("SortLab.Server.Data.PlayerFriend", b =>
@@ -343,6 +401,88 @@ namespace SortLab.Server.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("player_friends", (string)null);
+                });
+
+            modelBuilder.Entity("SortLab.Server.Data.PlayerItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("AcquiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acquired_at");
+
+                    b.Property<string>("ItemId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId", "ItemId")
+                        .IsUnique();
+
+                    b.ToTable("player_items", (string)null);
+                });
+
+            modelBuilder.Entity("SortLab.Server.Data.PlayerMission", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("day");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.Property<int>("Progress")
+                        .HasColumnType("integer")
+                        .HasColumnName("progress");
+
+                    b.Property<int>("RewardCoins")
+                        .HasColumnType("integer")
+                        .HasColumnName("reward_coins");
+
+                    b.Property<int>("RewardXp")
+                        .HasColumnType("integer")
+                        .HasColumnName("reward_xp");
+
+                    b.Property<int>("Target")
+                        .HasColumnType("integer")
+                        .HasColumnName("target");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId", "Day", "Code")
+                        .IsUnique();
+
+                    b.ToTable("player_missions", (string)null);
                 });
 
             modelBuilder.Entity("SortLab.Server.Data.PlayerRefreshToken", b =>
@@ -472,9 +612,17 @@ namespace SortLab.Server.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("draws");
 
+                    b.Property<int>("FourPlayerWins")
+                        .HasColumnType("integer")
+                        .HasColumnName("four_player_wins");
+
                     b.Property<int>("Losses")
                         .HasColumnType("integer")
                         .HasColumnName("losses");
+
+                    b.Property<int>("MissionsClaimed")
+                        .HasColumnType("integer")
+                        .HasColumnName("missions_claimed");
 
                     b.Property<int>("Rating")
                         .HasColumnType("integer")
@@ -483,6 +631,10 @@ namespace SortLab.Server.Data.Migrations
                     b.Property<int>("TotalGames")
                         .HasColumnType("integer")
                         .HasColumnName("total_games");
+
+                    b.Property<int>("TournamentPodiums")
+                        .HasColumnType("integer")
+                        .HasColumnName("tournament_podiums");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -705,6 +857,15 @@ namespace SortLab.Server.Data.Migrations
                     b.Navigation("Player");
                 });
 
+            modelBuilder.Entity("SortLab.Server.Data.PlayerAchievement", b =>
+                {
+                    b.HasOne("SortLab.Server.Data.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SortLab.Server.Data.PlayerFriend", b =>
                 {
                     b.HasOne("SortLab.Server.Data.Player", "Addressee")
@@ -722,6 +883,24 @@ namespace SortLab.Server.Data.Migrations
                     b.Navigation("Addressee");
 
                     b.Navigation("Requester");
+                });
+
+            modelBuilder.Entity("SortLab.Server.Data.PlayerItem", b =>
+                {
+                    b.HasOne("SortLab.Server.Data.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SortLab.Server.Data.PlayerMission", b =>
+                {
+                    b.HasOne("SortLab.Server.Data.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SortLab.Server.Data.PlayerRefreshToken", b =>

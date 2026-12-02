@@ -187,6 +187,16 @@ class BattleController extends Notifier<BattleState> {
         await _joinHub(snap.matchId);
       });
 
+  /// After a finished match: open a private room with the same game type and offer it to the opponents.
+  Future<void> rematch() => _guard(() async {
+        final id = state.matchId;
+        if (id == null) return;
+        await _hub.ensureConnected();
+        final snap = MatchSnapshot.fromJson(await _api.post('/matches/$id/rematch'));
+        // Straight from results into the new room (no idle state, so the battle screen stays open).
+        await _joinHub(snap.matchId);
+      });
+
   Future<void> startRoom() => _guard(() async {
         final id = state.matchId;
         if (id == null) return;

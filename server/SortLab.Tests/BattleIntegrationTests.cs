@@ -204,7 +204,7 @@ public class BattleIntegrationTests
         Assert.Equal(50, reward.Coins);
 
         var me = await alice.Http.GetFromJsonAsync<PlayerProfile>("/api/v1/players/me");
-        Assert.Equal(50, me!.Coins);
+        Assert.Equal(50 + 100 + 300, me!.Coins); // match win + achievements "First victory" and "Lightning" (instant test solve)
         Assert.Equal(1, me.TotalWins);
 
         var history = await alice.Http.GetFromJsonAsync<List<HistoryEntry>>("/api/v1/matches/history");

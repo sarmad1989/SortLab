@@ -85,7 +85,7 @@ public static class TournamentEndpoints
         });
 
         g.MapPost("/attempts/{attemptId:guid}/submit", async (Guid attemptId, SubmitAttemptRequest req, ClaimsPrincipal user,
-            TournamentService svc, SortLabDbContext db, TimeProvider clock, IOptions<GameOptions> game, CancellationToken ct) =>
+            Engagement.EngagementService engagement, TournamentService svc, SortLabDbContext db, TimeProvider clock, IOptions<GameOptions> game, CancellationToken ct) =>
         {
             var me = user.PlayerId();
             var now = clock.GetUtcNow().UtcDateTime;
@@ -114,7 +114,9 @@ public static class TournamentEndpoints
             // Honest clients validate moves locally, so an illegal sequence or a superhuman pace is suspicious.
             attempt.Flagged = !legal || (attempt.Solved && attempt.TimeMs < (long)attempt.Moves * game.Value.SuspiciousAvgMsPerMove);
 
+            // Read the previous best BEFORE anything saves this attempt (mission bookkeeping may save).
             var previousBest = await BestAsync(attempt.TournamentId, me, svc, ct);
+            await engagement.OnTournamentAttemptAsync(me, attempt.Tournament!.Kind, ct);
             await db.SaveChangesAsync(ct);
             var best = await BestAsync(attempt.TournamentId, me, svc, ct);
             var newBest = attempt.Solved && !attempt.Flagged && (previousBest is null || best!.TimeMs < previousBest.TimeMs ||

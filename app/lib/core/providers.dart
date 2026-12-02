@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/engagement/engagement_models.dart';
 import '../features/multiplayer/models.dart';
+import '../ui/cosmetics.dart';
 import '../features/social/social_models.dart';
 import 'ads/ad_service.dart';
 import 'auth/google_account_service.dart';
@@ -43,6 +45,23 @@ final leaderboardProvider = FutureProvider.family<(List<LeaderboardRow>, Leaderb
 
 final friendsProvider = FutureProvider<FriendsData>((ref) async {
   return FriendsData.fromJson(await ref.watch(apiProvider).get('/friends'));
+});
+
+/// Level, XP, league, coins, daily gift, missions, unlocked achievements, equipped cosmetics.
+final summaryProvider = FutureProvider<Summary>((ref) async {
+  final s = Summary.fromJson(await ref.watch(apiProvider).get('/me/summary'));
+  await Cosmetics.apply(ball: s.ball, tube: s.tube, background: s.background);
+  return s;
+});
+
+final shopProvider = FutureProvider<List<ShopItem>>((ref) async {
+  final json = await ref.watch(apiProvider).get('/shop') as List;
+  return [for (final i in json) ShopItem.fromJson(i)];
+});
+
+final achievementsProvider = FutureProvider<List<Achievement>>((ref) async {
+  final json = await ref.watch(apiProvider).get('/achievements') as List;
+  return [for (final a in json) Achievement.fromJson(a)];
 });
 
 final tournamentsProvider = FutureProvider<List<TournamentSummary>>((ref) async {

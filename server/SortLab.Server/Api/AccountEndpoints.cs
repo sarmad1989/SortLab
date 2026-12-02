@@ -39,6 +39,9 @@ public static class AccountEndpoints
             await db.PlayerReports.Where(r => r.ReporterId == me || r.ReportedId == me).ExecuteDeleteAsync(ct);
             await db.MatchEvents.Where(e => e.PlayerId == me).ExecuteDeleteAsync(ct);
             await db.PlayerStats.Where(s => s.PlayerId == me).ExecuteDeleteAsync(ct);
+            await db.PlayerItems.Where(i => i.PlayerId == me).ExecuteDeleteAsync(ct);
+            await db.PlayerMissions.Where(m => m.PlayerId == me).ExecuteDeleteAsync(ct);
+            await db.PlayerAchievements.Where(a => a.PlayerId == me).ExecuteDeleteAsync(ct);
 
             p.DisplayName = "Deleted player";
             p.AvatarId = null;
@@ -53,6 +56,10 @@ public static class AccountEndpoints
             p.TotalMatches = 0;
             p.TotalWins = 0;
             p.LastSeenAt = null;
+            p.DailyStreak = 0;
+            p.LastDailyClaimAt = null;
+            p.EquippedBall = p.EquippedTube = p.EquippedBackground = null;
+            p.MaxLevelSolved = 0;
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return Results.Ok(new { deleted = true });

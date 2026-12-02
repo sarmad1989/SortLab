@@ -120,6 +120,12 @@ class _ConfettiOverlayState extends State<ConfettiOverlay> with SingleTickerProv
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.trigger != 0) _c.forward();
+  }
+
+  @override
   void didUpdateWidget(covariant ConfettiOverlay old) {
     super.didUpdateWidget(old);
     if (widget.trigger != old.trigger && widget.trigger != 0) _c.forward(from: 0);

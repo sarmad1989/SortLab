@@ -21,7 +21,8 @@ public sealed class BattleHub(MatchService matches, PresenceTracker presence) : 
         await base.OnConnectedAsync();
     }
 
-    private static readonly HashSet<string> AllowedEmotes = ["👍", "😂", "😮", "😡", "🔥", "👏", "GG"];
+    private static readonly HashSet<string> AllowedEmotes =
+        ["👍", "😂", "😮", "😡", "🔥", "👏", "GG", "Nice!", "So close!", "Good luck!", "Wow!", "Again?", "Well played!"];
 
     private Guid PlayerId => Context.User!.PlayerId();
 

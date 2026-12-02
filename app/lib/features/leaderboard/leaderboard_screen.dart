@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/providers.dart';
+import '../engagement/engagement_widgets.dart';
 
 class LeaderboardScreen extends StatelessWidget {
   const LeaderboardScreen({super.key});
@@ -68,7 +69,7 @@ class _Board extends ConsumerWidget {
                 ),
                 title: Text(r.displayName),
                 subtitle: Text('${r.wins} wins · ${r.games} games'),
-                trailing: Text('${r.rating}', style: Theme.of(context).textTheme.titleMedium),
+                trailing: LeagueChip(league: Leagues.forRating(r.rating), rating: r.rating, compact: true),
               ),
           ]);
         },

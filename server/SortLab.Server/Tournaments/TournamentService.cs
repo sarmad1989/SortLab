@@ -156,6 +156,7 @@ public sealed class TournamentService(SortLabDbContext db, IOptions<TournamentOp
             var ranking = await RankingAsync(id, ct);
             var prizes = PrizesFor(t.Kind);
             var players = await db.Players
+                .Include(p => p.Stats)
                 .Where(p => ranking.Select(r => r.PlayerId).Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id, ct);
 
@@ -166,6 +167,7 @@ public sealed class TournamentService(SortLabDbContext db, IOptions<TournamentOp
                 var player = players[r.PlayerId];
                 player.Coins += coins;
                 player.TotalXp += xp;
+                if (r.Rank <= 3) (player.Stats ??= new PlayerStats { PlayerId = player.Id }).TournamentPodiums++;
                 db.RewardTransactions.Add(new RewardTransaction
                 {
                     PlayerId = r.PlayerId,

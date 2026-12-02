@@ -17,6 +17,9 @@ public sealed class SortLabDbContext(DbContextOptions<SortLabDbContext> options)
     public DbSet<Tournament> Tournaments => Set<Tournament>();
     public DbSet<TournamentAttempt> TournamentAttempts => Set<TournamentAttempt>();
     public DbSet<PlayerReport> PlayerReports => Set<PlayerReport>();
+    public DbSet<PlayerItem> PlayerItems => Set<PlayerItem>();
+    public DbSet<PlayerMission> PlayerMissions => Set<PlayerMission>();
+    public DbSet<PlayerAchievement> PlayerAchievements => Set<PlayerAchievement>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -31,6 +34,9 @@ public sealed class SortLabDbContext(DbContextOptions<SortLabDbContext> options)
             e.Property(p => p.FriendCode).HasMaxLength(12);
             e.Property(p => p.GoogleSubject).HasMaxLength(64);
             e.Property(p => p.Email).HasMaxLength(254);
+            e.Property(p => p.EquippedBall).HasMaxLength(40);
+            e.Property(p => p.EquippedTube).HasMaxLength(40);
+            e.Property(p => p.EquippedBackground).HasMaxLength(40);
             e.HasIndex(p => p.FriendCode).IsUnique();
             e.HasIndex(p => p.GoogleSubject).IsUnique();
             e.HasOne(p => p.Stats).WithOne().HasForeignKey<PlayerStats>(s => s.PlayerId);
@@ -44,6 +50,30 @@ public sealed class SortLabDbContext(DbContextOptions<SortLabDbContext> options)
             e.HasIndex(f => f.AddresseeId);
             e.HasOne(f => f.Requester).WithMany().HasForeignKey(f => f.RequesterId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(f => f.Addressee).WithMany().HasForeignKey(f => f.AddresseeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PlayerItem>(e =>
+        {
+            e.ToTable("player_items");
+            e.Property(i => i.ItemId).HasMaxLength(40);
+            e.HasIndex(i => new { i.PlayerId, i.ItemId }).IsUnique();
+            e.HasOne<Player>().WithMany().HasForeignKey(i => i.PlayerId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PlayerMission>(e =>
+        {
+            e.ToTable("player_missions");
+            e.Property(m => m.Code).HasMaxLength(30);
+            e.HasIndex(m => new { m.PlayerId, m.Day, m.Code }).IsUnique();
+            e.HasOne<Player>().WithMany().HasForeignKey(m => m.PlayerId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PlayerAchievement>(e =>
+        {
+            e.ToTable("player_achievements");
+            e.Property(a => a.Code).HasMaxLength(40);
+            e.HasIndex(a => new { a.PlayerId, a.Code }).IsUnique();
+            e.HasOne<Player>().WithMany().HasForeignKey(a => a.PlayerId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<PlayerReport>(e =>

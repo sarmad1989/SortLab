@@ -87,6 +87,11 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
     final prev = ref.read(localStorageProvider).record(widget.level);
     final newBest = prev == null || timeMs < prev.bestTimeMs;
     await ref.read(localStorageProvider).saveCompletion(widget.level, moves: moves, timeMs: timeMs);
+    // Counts towards daily missions and level achievements (fire and forget; works offline too).
+    ref.read(apiProvider).post('/me/levels/${widget.level}/solved', {'moves': moves, 'timeMs': timeMs}).then(
+          (_) => ref.invalidate(summaryProvider),
+          onError: (_) {},
+        );
     // Let the ball land and the confetti fall before the card appears.
     await Future<void>.delayed(const Duration(milliseconds: 1300));
     if (!mounted) return;

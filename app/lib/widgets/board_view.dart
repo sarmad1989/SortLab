@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/fx/game_fx.dart';
 import '../game_engine/puzzle_state.dart';
+import '../ui/cosmetics.dart';
 import '../ui/effects.dart';
 import '../ui/neon.dart';
 
@@ -334,7 +335,12 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                     child: Padding(
                       padding: EdgeInsets.only(top: g.lift, left: g.tubeW * 0.15, right: g.tubeW * 0.15, bottom: g.tubeW * 0.15),
                       child: CustomPaint(
-                        painter: _TubePainter(selected: _selected == i, completeColor: tint, invalid: _shakeTube == i && _shake.isAnimating),
+                        painter: _TubePainter(
+                          selected: _selected == i,
+                          completeColor: tint,
+                          invalid: _shakeTube == i && _shake.isAnimating,
+                          skin: Cosmetics.tube.value,
+                        ),
                       ),
                     ),
                   ),
@@ -562,10 +568,11 @@ class _ShelfPainter extends CustomPainter {
 
 /// Frosted glass test tube with an open rim and a shine stripe. Glows when selected or complete.
 class _TubePainter extends CustomPainter {
-  _TubePainter({required this.selected, required this.completeColor, required this.invalid});
+  _TubePainter({required this.selected, required this.completeColor, required this.invalid, required this.skin});
   final bool selected;
   final Color? completeColor;
   final bool invalid;
+  final String skin; // tube_glass | tube_neon | tube_crystal | tube_gold
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -577,15 +584,32 @@ class _TubePainter extends CustomPainter {
       ..arcToPoint(Offset(w, h - r), radius: Radius.circular(r), clockwise: false)
       ..lineTo(w, w * 0.08);
 
+    final highlighted = invalid || completeColor != null || selected;
     final edge = invalid
         ? const Color(0xFFFF4D6D)
         : completeColor != null
             ? Neon.lime
             : selected
                 ? Neon.cyan
-                : Colors.white.withValues(alpha: 0.38);
+                : switch (skin) {
+                    'tube_neon' => Neon.violet,
+                    'tube_crystal' => Colors.white.withValues(alpha: 0.75),
+                    'tube_gold' => const Color(0xFFFFC93C),
+                    _ => Colors.white.withValues(alpha: 0.38),
+                  };
+    // Skins with a gradient edge (when not highlighted).
+    final Shader? edgeShader = highlighted
+        ? null
+        : switch (skin) {
+            'tube_neon' => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                colors: [Neon.cyan, Neon.violet, Neon.pink]).createShader(Offset.zero & size),
+            'tube_gold' => const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                colors: [Color(0xFFFFE8A3), Color(0xFFFFC93C), Color(0xFFB7791F), Color(0xFFFFD873)]).createShader(Offset.zero & size),
+            _ => null,
+          };
+    final thick = skin == 'tube_gold' || skin == 'tube_neon' ? 1.35 : 1.0;
 
-    if (selected || completeColor != null || invalid) {
+    if (highlighted || skin == 'tube_neon') {
       canvas.drawPath(
         body,
         Paint()
@@ -623,18 +647,30 @@ class _TubePainter extends CustomPainter {
       );
     }
 
+    if (skin == 'tube_crystal') {
+      canvas.drawPath(fill, Paint()..color = Neon.cyan.withValues(alpha: 0.07));
+      final facet = Paint()
+        ..color = Colors.white.withValues(alpha: 0.18)
+        ..strokeWidth = math.max(1, w * 0.025);
+      canvas.drawLine(Offset(w * 0.68, w * 0.15), Offset(w * 0.68, h - w * 0.35), facet);
+      canvas.drawLine(Offset(w * 0.82, w * 0.3), Offset(w * 0.82, h - w * 0.6), facet);
+    }
+
     canvas.drawPath(
       body,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.5, w * 0.045)
+        ..strokeWidth = math.max(1.5, w * 0.045 * thick)
         ..strokeCap = StrokeCap.round
-        ..color = edge,
+        ..color = edge
+        ..shader = edgeShader,
     );
 
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTWH(-w * 0.1, -w * 0.02, w * 1.2, w * 0.1), Radius.circular(w * 0.05)),
-      Paint()..color = edge,
+      Paint()
+        ..color = edge
+        ..shader = edgeShader,
     );
 
     canvas.drawRRect(
@@ -645,5 +681,31 @@ class _TubePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TubePainter old) =>
-      old.selected != selected || old.completeColor != completeColor || old.invalid != invalid;
+      old.selected != selected || old.completeColor != completeColor || old.invalid != invalid || old.skin != skin;
+}
+
+/// A single tube in the given skin with a few balls: used by the shop.
+class TubePreview extends StatelessWidget {
+  const TubePreview({super.key, required this.skin, this.width = 34});
+  final String skin;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final ball = width * 0.74;
+    final h = ball * 3.3 + width * 0.45;
+    return SizedBox(
+      width: width,
+      height: h,
+      child: Stack(clipBehavior: Clip.none, children: [
+        Positioned.fill(child: CustomPaint(painter: _TubePainter(selected: false, completeColor: null, invalid: false, skin: skin))),
+        for (var k = 0; k < 3; k++)
+          Positioned(
+            left: (width - ball) / 2,
+            top: h - width * 0.13 - ball - k * (ball + width * 0.06),
+            child: NeonBall(color: Neon.balls[(k * 3 + 1) % Neon.balls.length], size: ball, skin: 'ball_neon'),
+          ),
+      ]),
+    );
+  }
 }

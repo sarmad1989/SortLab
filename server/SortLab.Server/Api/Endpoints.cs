@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using SortLab.Server.Auth;
 using SortLab.Server.Data;
+using SortLab.Server.Engagement;
 using SortLab.Server.Live;
 using SortLab.Server.Rewards;
 using SortLab.Server.Social;
@@ -214,6 +215,7 @@ public static partial class Endpoints
         api.MapTournamentsApi();
         api.MapAdRewardsApi();
         app.MapAccountApi(api);
+        api.MapEngagementApi();
 
         app.MapGet("/health", (MatchService matches) => Results.Ok(new { status = "ok", liveMatches = matches.LiveMatchCount }));
     }

@@ -58,10 +58,12 @@ class _SocialListenerState extends ConsumerState<SocialListener> {
         scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(content: Text('${r.displayName} sent you a friend request')));
       case HubEvents.friendInvite:
         _showInvite(FriendInvite.fromJson(e.args[0]));
+      case HubEvents.rematchOffer:
+        _showInvite(FriendInvite.fromJson(e.args[0]), rematch: true);
     }
   }
 
-  Future<void> _showInvite(FriendInvite invite) async {
+  Future<void> _showInvite(FriendInvite invite, {bool rematch = false}) async {
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
     final battle = ref.read(battleProvider);
@@ -73,20 +75,25 @@ class _SocialListenerState extends ConsumerState<SocialListener> {
     final join = await showDialog<bool>(
       context: ctx,
       builder: (c) => AlertDialog(
-        title: const Text('Room invite'),
-        content: Text('${invite.fromDisplayName} invited you to a ${MatchType.label(invite.matchType)} room.'),
+        title: Text(rematch ? 'Rematch? ⚔️' : 'Room invite'),
+        content: Text(rematch
+            ? '${invite.fromDisplayName} wants a rematch!'
+            : '${invite.fromDisplayName} invited you to a ${MatchType.label(invite.matchType)} room.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Join')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(rematch ? 'Accept' : 'Join')),
         ],
       ),
     );
     if (join != true) return;
     final controller = ref.read(battleProvider.notifier);
-    if (ref.read(battleProvider).phase != BattlePhase.idle) await controller.leave();
+    final before = ref.read(battleProvider).phase;
+    // From the results screen go straight into the room; otherwise start clean.
+    if (before != BattlePhase.idle && before != BattlePhase.completed) await controller.leave();
     await controller.joinRoom(invite.roomCode);
     final phase = ref.read(battleProvider).phase;
     if (phase != BattlePhase.idle && phase != BattlePhase.cancelled) {
+      if (BattleScreen.openCount > 0) return; // already on the battle screen (e.g. results): it switches to the room
       navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => const BattleScreen()));
     } else {
       final msg = ref.read(battleProvider).message;

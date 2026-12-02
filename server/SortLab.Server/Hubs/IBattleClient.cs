@@ -34,4 +34,6 @@ public interface IBattleClient
     // Social
     Task FriendRequestReceived(FriendRequestDto request);
     Task FriendInvite(FriendInvite invite);
+    /// <summary>A recent opponent opened a room for a rematch.</summary>
+    Task RematchOffer(FriendInvite offer);
 }

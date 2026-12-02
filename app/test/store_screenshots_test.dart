@@ -14,6 +14,8 @@ import 'package:sort_lab/core/fx/game_fx.dart';
 import 'package:sort_lab/core/network/signalr_service.dart';
 import 'package:sort_lab/core/providers.dart';
 import 'package:sort_lab/core/storage/local_storage.dart';
+import 'package:sort_lab/features/engagement/engagement_models.dart';
+import 'package:sort_lab/features/engagement/shop_screen.dart';
 import 'package:sort_lab/features/home/home_screen.dart';
 import 'package:sort_lab/features/multiplayer/battle_controller.dart';
 import 'package:sort_lab/features/multiplayer/battle_screen.dart';
@@ -79,6 +81,26 @@ List<List<int>> _fog(PuzzleState b) => [
         b.isTubeComplete(i) ? b.tube(i).toList() : List.filled(b.tube(i).length, -1),
     ];
 
+Summary _summary() => Summary(
+      level: 7,
+      xp: 2450,
+      xpLevelStart: 2100,
+      xpNextLevel: 2800,
+      rating: 1286,
+      league: League('Gold', 1250, 1400),
+      coins: 1250,
+      daily: DailyStatus(streak: 3, canClaim: true, dayIndex: 3, rewards: const [50, 75, 100, 150, 200, 250, 500]),
+      missions: [
+        Mission(code: 'win_battles', title: 'Win 2 battles', target: 2, progress: 2, coins: 100, xp: 50, claimed: false),
+        Mission(code: 'solve_levels', title: 'Solve 5 levels', target: 5, progress: 3, coins: 60, xp: 30, claimed: false),
+        Mission(code: 'tournament', title: "Play today's Daily Challenge", target: 1, progress: 1, coins: 50, xp: 25, claimed: true),
+      ],
+      achievements: const ['first_win'],
+      ball: 'ball_neon',
+      tube: 'tube_glass',
+      background: 'bg_aurora',
+    );
+
 void main() {
   final enabled = Platform.environment['STORE_SHOTS'] == '1';
 
@@ -123,6 +145,24 @@ void main() {
       profileProvider.overrideWith((ref) async => PlayerProfile(
           playerId: 'me', displayName: 'Sarmad', coins: 1250, totalXp: 900, totalMatches: 31, totalWins: 22, rating: 1186, accountType: 'guest')),
       friendsProvider.overrideWith((ref) async => FriendsData(myFriendCode: 'K7PX2QMA', friends: [], incoming: [], outgoing: [])),
+      summaryProvider.overrideWith((ref) async => _summary()),
+    ]);
+  }, skip: !enabled);
+
+  testWidgets('shop', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = await LocalStorage.open();
+    ShopItem item(String id, String kind, String name, int price, {bool owned = false, bool equipped = false, int level = 1}) =>
+        ShopItem(id: id, kind: kind, name: name, price: price, minLevel: level, owned: owned, equipped: equipped);
+    await shoot(tester, '06-shop', const ShopScreen(), [
+      localStorageProvider.overrideWithValue(storage),
+      summaryProvider.overrideWith((ref) async => _summary()),
+      shopProvider.overrideWith((ref) async => [
+            item('ball_neon', 'ball', 'Neon gems', 0, owned: true),
+            item('ball_candy', 'ball', 'Candy', 300, owned: true, equipped: true),
+            item('ball_planet', 'ball', 'Planets', 600, level: 3),
+            item('ball_emoji', 'ball', 'Emoji faces', 900, level: 5),
+          ]),
     ]);
   }, skip: !enabled);
 

@@ -40,6 +40,7 @@ builder.Services.AddSingleton<Matchmaker>();
 builder.Services.AddHostedService<GameLoopService>();
 builder.Services.AddSingleton<PresenceTracker>();
 builder.Services.AddScoped<TournamentService>();
+builder.Services.AddScoped<SortLab.Server.Engagement.EngagementService>();
 builder.Services.AddHostedService<TournamentFinalizerService>();
 builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
 

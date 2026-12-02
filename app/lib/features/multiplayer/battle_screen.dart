@@ -11,6 +11,7 @@ import '../../core/ads/ad_service.dart';
 import '../../core/fx/game_fx.dart';
 import '../../core/providers.dart';
 import '../social/friends_screen.dart';
+import '../engagement/engagement_widgets.dart';
 import '../social/report_dialog.dart';
 import '../../ui/neon.dart';
 import '../../widgets/board_view.dart';
@@ -21,6 +22,9 @@ import 'models.dart';
 /// One screen for the whole match: searching → room → countdown → race → results.
 class BattleScreen extends ConsumerStatefulWidget {
   const BattleScreen({super.key});
+
+  /// How many battle screens are open (so invites/rematches don't push a second one).
+  static int openCount = 0;
 
   @override
   ConsumerState<BattleScreen> createState() => _BattleScreenState();
@@ -33,6 +37,7 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
   @override
   void initState() {
     super.initState();
+    BattleScreen.openCount++;
     // Drives the countdown / match clock display.
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (mounted) setState(() {});
@@ -41,6 +46,7 @@ class _BattleScreenState extends ConsumerState<BattleScreen> {
 
   @override
   void dispose() {
+    BattleScreen.openCount--;
     _ticker?.cancel();
     super.dispose();
   }
@@ -292,7 +298,8 @@ class _Race extends StatelessWidget {
   final bool Function(int, int) onMove;
   final void Function(String) onEmote;
 
-  static const _emotes = ['👍', '😂', '😮', '🔥', 'GG'];
+  static const _emotes = ['👍', '😂', '😮', '🔥', '👏'];
+  static const _phrases = ['Good luck!', 'Nice!', 'So close!', 'Wow!', 'Well played!', 'GG'];
 
   @override
   Widget build(BuildContext context) {
@@ -364,20 +371,87 @@ class _Race extends StatelessWidget {
                 ),
               ),
             ),
+          // Emotes and quick-chat float up across the board.
+          for (final e in state.emotes)
+            _FlyingEmote(
+              key: ValueKey('${e.playerId}-${e.at.microsecondsSinceEpoch}'),
+              text: e.emote,
+              mine: e.playerId == myId,
+              name: state.players.where((p) => p.playerId == e.playerId).firstOrNull?.displayName ?? '',
+            ),
         ]),
       ),
+      // Quick chat: emoji reactions + friendly phrases (no free text).
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         child: GlassCard(
           radius: 999,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            for (final e in _emotes)
-              IconButton(onPressed: () => onEmote(e), icon: Text(e, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
-          ]),
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: SizedBox(
+            height: 44,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 6), children: [
+              for (final e in _emotes)
+                IconButton(onPressed: () => onEmote(e), icon: Text(e, style: const TextStyle(fontSize: 22))),
+              for (final p in _phrases)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+                  child: ActionChip(
+                    label: Text(p, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                    onPressed: () => onEmote(p),
+                    backgroundColor: Neon.violet.withValues(alpha: 0.25),
+                    side: const BorderSide(color: Neon.glassBorder),
+                    shape: const StadiumBorder(),
+                    padding: EdgeInsets.zero,
+                  ),
+                ),
+            ]),
+          ),
         ),
       ),
     ]);
+  }
+}
+
+/// An emote or phrase that pops up and floats across the board, then fades.
+class _FlyingEmote extends StatelessWidget {
+  const _FlyingEmote({super.key, required this.text, required this.mine, required this.name});
+  final String text;
+  final bool mine;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final isEmoji = text.runes.length <= 2;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 2200),
+          builder: (context, t, child) => Align(
+            alignment: Alignment(mine ? 0.6 - 0.1 * t : -0.6 + 0.1 * t, mine ? 0.9 - 1.3 * t : -0.85 + 0.6 * t),
+            child: Opacity(
+              opacity: t < 0.75 ? 1 : (1 - t) / 0.25,
+              child: Transform.scale(scale: 0.4 + 0.7 * Curves.elasticOut.transform((t * 2.2).clamp(0, 1)), child: child),
+            ),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (!mine && name.isNotEmpty)
+              Text(name, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Neon.textDim)),
+            isEmoji
+                ? Text(text, style: const TextStyle(fontSize: 56))
+                : Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      gradient: mine ? Neon.secondaryGradient : Neon.primaryGradient,
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [BoxShadow(color: (mine ? Neon.cyan : Neon.pink).withValues(alpha: 0.5), blurRadius: 18)],
+                    ),
+                    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.white)),
+                  ),
+          ]),
+        ),
+      ),
+    );
   }
 }
 
@@ -570,7 +644,10 @@ class _ResultsState extends ConsumerState<_Results> {
         if (state.reward != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text('Balance ${_balance ?? state.reward!.coinBalance} 🪙 · Rating ${state.reward!.rating}', textAlign: TextAlign.center),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text('Balance ${_balance ?? state.reward!.coinBalance} 🪙   '),
+              LeagueChip(league: Leagues.forRating(state.reward!.rating), rating: state.reward!.rating),
+            ]),
           ),
         if (AdService.enabled && me != null && me.status != 'forfeited' && !_claimed) ...[
           FilledButton.tonalIcon(
@@ -580,7 +657,19 @@ class _ResultsState extends ConsumerState<_Results> {
           ),
           const SizedBox(height: 8),
         ],
-        FilledButton(onPressed: onDone, child: const Text('Done')),
+        Row(children: [
+          Expanded(
+            child: GlowButton(
+              label: 'Rematch',
+              icon: Icons.replay_rounded,
+              height: 50,
+              gradient: Neon.secondaryGradient,
+              onPressed: state.busy ? null : () => ref.read(battleProvider.notifier).rematch(),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: OutlinedButton(onPressed: onDone, child: const Text('Done'))),
+        ]),
         if (result.results.any((r) => r.playerId != myId && r.displayName != 'Deleted player'))
           TextButton.icon(
             icon: const Icon(Icons.flag_outlined, size: 18),

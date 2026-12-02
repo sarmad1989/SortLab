@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import 'cosmetics.dart';
 
 /// Sort Lab's modern "neon lab" look: deep navy/violet, aurora glows, frosted glass, glowing balls.
 abstract final class Neon {
@@ -155,30 +158,49 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
   @override
   Widget build(BuildContext context) => Stack(children: [
         Positioned.fill(
-          child: RepaintBoundary(child: CustomPaint(painter: _AuroraPainter(_c))),
+          child: RepaintBoundary(child: CustomPaint(painter: _AuroraPainter(_c, Cosmetics.background))),
         ),
         widget.child,
       ]);
 }
 
+/// Background themes from the shop: base gradient, three drifting glows, star density.
+class _BgTheme {
+  const _BgTheme(this.base, this.glows, this.stars, this.glowAlpha);
+  final List<Color> base;
+  final List<Color> glows;
+  final int stars;
+  final double glowAlpha;
+
+  static const themes = {
+    'bg_aurora': _BgTheme([Neon.bgTop, Neon.bgMid, Neon.bgBottom], [Color(0xFF7C3AED), Color(0xFF06B6D4), Color(0xFFEC4899)], 40, 0.42),
+    'bg_space': _BgTheme([Color(0xFF03030C), Color(0xFF090920), Color(0xFF04040F)], [Color(0xFF4C1D95), Color(0xFF0E7490), Color(0xFF312E81)], 110, 0.28),
+    'bg_sunset': _BgTheme([Color(0xFF1C0A2E), Color(0xFF45123F), Color(0xFF5A1F24)], [Color(0xFFFF8A3D), Color(0xFFEC4899), Color(0xFFFFC93C)], 25, 0.38),
+    'bg_ocean': _BgTheme([Color(0xFF021320), Color(0xFF052A3A), Color(0xFF081A40)], [Color(0xFF06B6D4), Color(0xFF3B82F6), Color(0xFF14B8A6)], 30, 0.40),
+  };
+  static _BgTheme of(String id) => themes[id] ?? themes['bg_aurora']!;
+}
+
 class _AuroraPainter extends CustomPainter {
-  _AuroraPainter(this.anim) : super(repaint: anim);
+  _AuroraPainter(this.anim, this.theme) : super(repaint: Listenable.merge([anim, theme]));
   final Animation<double> anim;
-  static final _stars = List.generate(40, (i) {
+  final ValueListenable<String> theme;
+  static final _stars = List.generate(110, (i) {
     final r = math.Random(i * 7919);
     return (r.nextDouble(), r.nextDouble(), 0.6 + r.nextDouble() * 1.4, r.nextDouble());
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    final th = _BgTheme.of(theme.value);
     final rect = Offset.zero & size;
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Neon.bgTop, Neon.bgMid, Neon.bgBottom],
+          colors: th.base,
         ).createShader(rect),
     );
     final t = anim.value * 2 * math.pi;
@@ -188,21 +210,21 @@ class _AuroraPainter extends CustomPainter {
       canvas.drawCircle(
         center,
         radius,
-        Paint()..shader = RadialGradient(colors: [c.withValues(alpha: 0.42), c.withValues(alpha: 0)]).createShader(
+        Paint()..shader = RadialGradient(colors: [c.withValues(alpha: th.glowAlpha), c.withValues(alpha: 0)]).createShader(
             Rect.fromCircle(center: center, radius: radius)),
       );
     }
 
-    glow(const Color(0xFF7C3AED), 0.2 + 0.12 * math.sin(t), 0.18 + 0.06 * math.cos(t * 1.3), 0.45);
-    glow(const Color(0xFF06B6D4), 0.85 + 0.1 * math.cos(t * 0.8), 0.55 + 0.08 * math.sin(t), 0.40);
-    glow(const Color(0xFFEC4899), 0.3 + 0.15 * math.cos(t * 0.6), 0.92 + 0.05 * math.sin(t * 1.7), 0.38);
+    glow(th.glows[0], 0.2 + 0.12 * math.sin(t), 0.18 + 0.06 * math.cos(t * 1.3), 0.45);
+    glow(th.glows[1], 0.85 + 0.1 * math.cos(t * 0.8), 0.55 + 0.08 * math.sin(t), 0.40);
+    glow(th.glows[2], 0.3 + 0.15 * math.cos(t * 0.6), 0.92 + 0.05 * math.sin(t * 1.7), 0.38);
 
     // Soft bokeh lights drifting slowly upwards.
     for (final (i, (x, y, r, phase)) in _bokeh.indexed) {
       final yy = ((y - anim.value * (0.15 + phase * 0.2)) % 1.0 + 1.0) % 1.0;
       final center = Offset((x + 0.03 * math.sin(t + phase * 6)) * size.width, yy * size.height);
       final radius = r * size.shortestSide;
-      final c = Neon.balls[i % Neon.balls.length];
+      final c = th.glows[i % 3];
       canvas.drawCircle(
         center,
         radius,
@@ -213,7 +235,7 @@ class _AuroraPainter extends CustomPainter {
     }
 
     final star = Paint()..color = Colors.white;
-    for (final (x, y, r, phase) in _stars) {
+    for (final (x, y, r, phase) in _stars.take(th.stars)) {
       final a = 0.15 + 0.35 * (0.5 + 0.5 * math.sin(t * 2 + phase * 6.28));
       canvas.drawCircle(Offset(x * size.width, y * size.height), r, star..color = Colors.white.withValues(alpha: a));
     }
@@ -397,35 +419,55 @@ class GradientText extends StatelessWidget {
       );
 }
 
-/// Glossy gem-like marble: deep colour core, light bouncing up inside from below,
-/// crisp specular highlight with a sparkle, dark rim and a soft neon halo.
+/// A ball in the player's equipped skin (or [skin] for shop previews):
+/// - ball_neon: glossy gem (deep core, inner bounce light, specular highlight, rim, halo)
+/// - ball_candy: soft pastel sweet with a white swirl
+/// - ball_planet: glowing planet with a tilted ring
+/// - ball_emoji: glossy ball with a cute face
 class NeonBall extends StatelessWidget {
-  const NeonBall({super.key, required this.color, required this.size, this.glow = 1});
+  const NeonBall({super.key, required this.color, required this.size, this.glow = 1, this.skin});
   final Color color;
   final double size;
   final double glow;
+  final String? skin;
 
   @override
-  Widget build(BuildContext context) =>
-      SizedBox(width: size, height: size, child: CustomPaint(painter: _BallPainter(color, glow)));
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(painter: _BallPainter(color, glow, skin ?? Cosmetics.ball.value)),
+      );
 }
 
 class _BallPainter extends CustomPainter {
-  _BallPainter(this.color, this.glow);
+  _BallPainter(this.color, this.glow, this.skin);
   final Color color;
   final double glow;
+  final String skin;
 
   @override
   void paint(Canvas canvas, Size s) {
     final r = s.width / 2;
     final c = Offset(r, r);
+    switch (skin) {
+      case 'ball_candy':
+        _candy(canvas, c, r);
+      case 'ball_planet':
+        _planet(canvas, c, r);
+      case 'ball_emoji':
+        _gem(canvas, c, r, highlight: 0.75);
+        _face(canvas, c, r);
+      default:
+        _gem(canvas, c, r);
+    }
+  }
+
+  void _halo(Canvas canvas, Offset c, double r, double strength) => canvas.drawCircle(
+      c, r * 0.95, Paint()..color = color.withValues(alpha: strength * glow)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.55 * glow));
+
+  void _gem(Canvas canvas, Offset c, double r, {double highlight = 1}) {
     final rect = Rect.fromCircle(center: c, radius: r);
-
-    // Neon halo.
-    canvas.drawCircle(c, r * 0.95,
-        Paint()..color = color.withValues(alpha: 0.5 * glow)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.55 * glow));
-
-    // Body: lit from the top-left, deep at the edges.
+    _halo(canvas, c, r, 0.5);
     canvas.drawCircle(
       c,
       r,
@@ -437,8 +479,6 @@ class _BallPainter extends CustomPainter {
           stops: const [0, 0.48, 1],
         ).createShader(rect),
     );
-
-    // Light bouncing up inside from below (makes it feel like glass, not plastic).
     canvas.drawCircle(
       c,
       r,
@@ -449,8 +489,6 @@ class _BallPainter extends CustomPainter {
           colors: [Color.lerp(color, Colors.white, 0.45)!.withValues(alpha: 0.75), color.withValues(alpha: 0)],
         ).createShader(rect),
     );
-
-    // Dark rim for definition.
     canvas.drawCircle(
       c,
       r - r * 0.03,
@@ -459,23 +497,100 @@ class _BallPainter extends CustomPainter {
         ..strokeWidth = r * 0.06
         ..color = Color.lerp(color, Colors.black, 0.55)!.withValues(alpha: 0.45),
     );
+    _shine(canvas, c, r, highlight);
+  }
 
-    // Specular highlight (tilted ellipse) and a tiny sparkle.
+  void _shine(Canvas canvas, Offset c, double r, double strength) {
     canvas.save();
     canvas.translate(c.dx - r * 0.33, c.dy - r * 0.4);
     canvas.rotate(-0.55);
+    final oval = Rect.fromCenter(center: Offset.zero, width: r * 0.7, height: r * 0.38);
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: r * 0.7, height: r * 0.38),
-      Paint()
-        ..shader = RadialGradient(colors: [Colors.white.withValues(alpha: 0.95), Colors.white.withValues(alpha: 0)])
-            .createShader(Rect.fromCenter(center: Offset.zero, width: r * 0.7, height: r * 0.38)),
+      oval,
+      Paint()..shader = RadialGradient(colors: [Colors.white.withValues(alpha: 0.95 * strength), Colors.white.withValues(alpha: 0)]).createShader(oval),
     );
     canvas.restore();
-    canvas.drawCircle(c + Offset(r * 0.38, -r * 0.12), r * 0.07, Paint()..color = Colors.white.withValues(alpha: 0.75));
+    canvas.drawCircle(c + Offset(r * 0.38, -r * 0.12), r * 0.07, Paint()..color = Colors.white.withValues(alpha: 0.75 * strength));
+  }
+
+  void _candy(Canvas canvas, Offset c, double r) {
+    final rect = Rect.fromCircle(center: c, radius: r);
+    final pastel = Color.lerp(color, Colors.white, 0.25)!;
+    _halo(canvas, c, r, 0.3);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.2, -0.3),
+          colors: [Color.lerp(pastel, Colors.white, 0.35)!, pastel, Color.lerp(color, Colors.black, 0.2)!],
+          stops: const [0, 0.6, 1],
+        ).createShader(rect),
+    );
+    // White swirl stripes, clipped to the ball.
+    canvas.save();
+    canvas.clipPath(Path()..addOval(rect));
+    final swirl = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = r * 0.22
+      ..color = Colors.white.withValues(alpha: 0.6);
+    canvas.drawArc(Rect.fromCircle(center: c, radius: r * 0.55), -2.6, 2.2, false, swirl);
+    canvas.drawArc(Rect.fromCircle(center: c, radius: r * 0.55), 0.55, 2.2, false, swirl..color = Colors.white.withValues(alpha: 0.35));
+    canvas.restore();
+    canvas.drawCircle(c + Offset(-r * 0.35, -r * 0.42), r * 0.14, Paint()..color = Colors.white.withValues(alpha: 0.9));
+  }
+
+  void _planet(Canvas canvas, Offset c, double r) {
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * 0.14
+      ..color = Color.lerp(color, Colors.white, 0.55)!.withValues(alpha: 0.9);
+    final ring = Rect.fromCenter(center: Offset.zero, width: r * 2.5, height: r * 0.7);
+    // Back half of the ring, then the planet, then the front half.
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-0.4);
+    canvas.drawArc(ring, math.pi, math.pi, false, ringPaint);
+    canvas.restore();
+    _gem(canvas, c, r * 0.86, highlight: 0.8);
+    // A darker band across the planet.
+    canvas.save();
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r * 0.86)));
+    canvas.drawRect(Rect.fromCenter(center: c + Offset(0, r * 0.25), width: r * 2, height: r * 0.18),
+        Paint()..color = Color.lerp(color, Colors.black, 0.35)!.withValues(alpha: 0.35));
+    canvas.restore();
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-0.4);
+    canvas.drawArc(ring, 0, math.pi, false, ringPaint);
+    canvas.restore();
+  }
+
+  void _face(Canvas canvas, Offset c, double r) {
+    final ink = Paint()..color = const Color(0xFF1B1035);
+    canvas.drawOval(Rect.fromCenter(center: c + Offset(-r * 0.3, -r * 0.05), width: r * 0.16, height: r * 0.24), ink);
+    canvas.drawOval(Rect.fromCenter(center: c + Offset(r * 0.3, -r * 0.05), width: r * 0.16, height: r * 0.24), ink);
+    canvas.drawCircle(c + Offset(-r * 0.27, -r * 0.1), r * 0.035, Paint()..color = Colors.white);
+    canvas.drawCircle(c + Offset(r * 0.33, -r * 0.1), r * 0.035, Paint()..color = Colors.white);
+    canvas.drawArc(
+      Rect.fromCenter(center: c + Offset(0, r * 0.18), width: r * 0.55, height: r * 0.4),
+      0.25,
+      math.pi - 0.5,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = r * 0.08
+        ..color = const Color(0xFF1B1035),
+    );
+    final blush = Paint()..color = const Color(0xFFFF6FA8).withValues(alpha: 0.45);
+    canvas.drawCircle(c + Offset(-r * 0.52, r * 0.2), r * 0.11, blush);
+    canvas.drawCircle(c + Offset(r * 0.52, r * 0.2), r * 0.11, blush);
   }
 
   @override
-  bool shouldRepaint(covariant _BallPainter old) => old.color != color || old.glow != glow;
+  bool shouldRepaint(covariant _BallPainter old) => old.color != color || old.glow != glow || old.skin != skin;
 }
 
 /// Small glass pill used for HUD values (timer, moves, progress).
@@ -496,4 +611,42 @@ class StatPill extends StatelessWidget {
               fontFeatures: const [FontFeature.tabularFigures()])),
         ]),
       );
+}
+
+/// Static preview of a background theme (shop).
+class BackgroundSwatch extends StatelessWidget {
+  const BackgroundSwatch({super.key, required this.id});
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _SwatchPainter(_BgTheme.of(id)), size: Size.infinite);
+}
+
+class _SwatchPainter extends CustomPainter {
+  _SwatchPainter(this.th);
+  final _BgTheme th;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(rect, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: th.base).createShader(rect));
+    void glow(Color c, double x, double y, double r) {
+      final center = Offset(x * size.width, y * size.height);
+      final radius = r * size.longestSide;
+      canvas.drawCircle(center, radius,
+          Paint()..shader = RadialGradient(colors: [c.withValues(alpha: th.glowAlpha + 0.1), c.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: center, radius: radius)));
+    }
+
+    glow(th.glows[0], 0.2, 0.2, 0.6);
+    glow(th.glows[1], 0.85, 0.6, 0.55);
+    glow(th.glows[2], 0.3, 0.95, 0.5);
+    final star = Paint()..color = Colors.white.withValues(alpha: 0.5);
+    for (var i = 0; i < th.stars ~/ 4; i++) {
+      final r = math.Random(i * 31);
+      canvas.drawCircle(Offset(r.nextDouble() * size.width, r.nextDouble() * size.height), 0.8 + r.nextDouble(), star);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SwatchPainter old) => old.th != th;
 }

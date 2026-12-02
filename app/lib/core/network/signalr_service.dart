@@ -26,12 +26,13 @@ abstract final class HubEvents {
   static const sessionReplaced = 'SessionReplaced';
   static const friendRequestReceived = 'FriendRequestReceived';
   static const friendInvite = 'FriendInvite';
+  static const rematchOffer = 'RematchOffer';
 
   static const all = [
     matchFound, matchmakingTimeout, playerJoined, playerLeft, roomUpdated, matchCountdown,
     matchStarted, playerProgressUpdated, playerFinished, leaderboardUpdated, playerDisconnected,
     playerReconnected, matchCompleted, matchCancelled, rewardGranted, emoteReceived, sessionReplaced,
-    friendRequestReceived, friendInvite,
+    friendRequestReceived, friendInvite, rematchOffer,
   ];
 }
 

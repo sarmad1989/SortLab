@@ -372,7 +372,7 @@ public class AdRewardAndRegionTests
 
         var bonus = (await (await alice.Http.PostAsJsonAsync("/api/v1/rewards/ad-bonus", new AdBonusRequest(found.MatchId))).Content.ReadFromJsonAsync<AdBonusResponse>())!;
         Assert.Equal(50, bonus.Coins);            // doubles the 50 won
-        Assert.Equal(100, bonus.CoinBalance);
+        Assert.Equal(50 + 400 + 50, bonus.CoinBalance); // win + achievements (First victory, Lightning) + bonus
         Assert.Equal(HttpStatusCode.Conflict, (await alice.Http.PostAsJsonAsync("/api/v1/rewards/ad-bonus", new AdBonusRequest(found.MatchId))).StatusCode);
 
         // Forfeited player is not eligible.

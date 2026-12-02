@@ -24,7 +24,47 @@ public sealed class Player
     public DateTime CreatedAt { get; set; }
     public DateTime? LastSeenAt { get; set; }
 
+    // Engagement (daily rewards, cosmetics, single-player progress).
+    public int DailyStreak { get; set; }
+    public DateTime? LastDailyClaimAt { get; set; }
+    public string? EquippedBall { get; set; }
+    public string? EquippedTube { get; set; }
+    public string? EquippedBackground { get; set; }
+    /// <summary>Highest single-player level the player reported solving (levels unlock in order).</summary>
+    public int MaxLevelSolved { get; set; }
+
     public PlayerStats? Stats { get; set; }
+}
+
+/// <summary>A cosmetic the player owns (see Engagement.ShopCatalog).</summary>
+public sealed class PlayerItem
+{
+    public long Id { get; set; }
+    public Guid PlayerId { get; set; }
+    public string ItemId { get; set; } = "";
+    public DateTime AcquiredAt { get; set; }
+}
+
+/// <summary>One of the player's three missions for a UTC day.</summary>
+public sealed class PlayerMission
+{
+    public long Id { get; set; }
+    public Guid PlayerId { get; set; }
+    public DateTime Day { get; set; }
+    public string Code { get; set; } = "";
+    public int Target { get; set; }
+    public int Progress { get; set; }
+    public int RewardCoins { get; set; }
+    public int RewardXp { get; set; }
+    public DateTime? ClaimedAt { get; set; }
+}
+
+public sealed class PlayerAchievement
+{
+    public long Id { get; set; }
+    public Guid PlayerId { get; set; }
+    public string Code { get; set; } = "";
+    public DateTime UnlockedAt { get; set; }
 }
 
 public static class AccountTypes
@@ -125,6 +165,9 @@ public sealed class PlayerStats
     public long? BestCompletionMs { get; set; }
     public int CurrentStreak { get; set; }
     public int BestStreak { get; set; }
+    public int FourPlayerWins { get; set; }
+    public int MissionsClaimed { get; set; }
+    public int TournamentPodiums { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
 
@@ -144,6 +187,10 @@ public static class RewardTypes
 {
     public const string MatchReward = "match_reward";
     public const string AdBonus = "ad_bonus";
+    public const string DailyReward = "daily_reward";
+    public const string MissionReward = "mission_reward";
+    public const string AchievementReward = "achievement_reward";
+    public const string ShopPurchase = "shop_purchase";
     public const string TournamentReward = "tournament_reward";
 }
 

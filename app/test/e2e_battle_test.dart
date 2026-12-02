@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sort_lab/core/providers.dart';
 import 'package:sort_lab/features/multiplayer/battle_controller.dart';
 import 'package:sort_lab/features/multiplayer/models.dart';
@@ -25,6 +26,7 @@ Future<void> waitFor(ProviderContainer c, bool Function(BattleState) cond, {int 
 
 Future<ProviderContainer> newPlayer() async {
   FlutterSecureStorage.setMockInitialValues({}); // fresh keystore => new guest
+  SharedPreferences.setMockInitialValues({}); // cosmetics cache
   final c = ProviderContainer();
   c.listen(battleProvider, (_, _) {}); // keep the controller alive
   await c.read(authProvider).ensureSession();
@@ -84,6 +86,31 @@ void main() {
 
     final profile = await alice.read(profileProvider.future);
     expect(profile.totalWins, 1);
+
+    // Engagement: daily gift, level progress, missions.
+    final s1 = await alice.read(summaryProvider.future);
+    expect(s1.missions, hasLength(3));
+    expect(s1.achievements, contains('first_win'));
+    final daily = await alice.read(apiProvider).post('/me/daily/claim') as Map;
+    expect(daily['coins'], 50);
+    await alice.read(apiProvider).post('/me/levels/1/solved', {'moves': 12, 'timeMs': 20000});
+
+    // Rematch: Alice asks from the results screen; Bob gets a live offer and joins the new room.
+    final bobRematch = <String>[];
+    bob.read(signalRProvider).events.listen((e) {
+      if (e.name == 'RematchOffer') bobRematch.add((e.args[0] as Map)['roomCode'] as String);
+    });
+    await alice.read(battleProvider.notifier).rematch();
+    expect(alice.read(battleProvider).phase, BattlePhase.lobby);
+    final until = DateTime.now().add(const Duration(seconds: 10));
+    while (bobRematch.isEmpty && DateTime.now().isBefore(until)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(bobRematch.single, alice.read(battleProvider).roomCode);
+    await bob.read(battleProvider.notifier).joinRoom(bobRematch.single);
+    await waitFor(alice, (s) => s.phase == BattlePhase.countdown || s.phase == BattlePhase.playing);
+    await alice.read(battleProvider.notifier).leave();
+    await bob.read(battleProvider.notifier).leave();
 
     // Ad bonus (the rewarded ad itself can't run headless; this checks the server claim path).
     final bonus = await alice.read(apiProvider).post('/rewards/ad-bonus', {'matchId': result.matchId}) as Map;

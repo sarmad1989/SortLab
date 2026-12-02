@@ -36,7 +36,7 @@ public sealed record MatchOutcome(
 public sealed record FinalizeResult(MatchResult Result, IReadOnlyList<RewardGranted> Rewards);
 
 /// <summary>Writes match starts and results. Finalisation is one transaction and idempotent.</summary>
-public sealed class MatchPersistence(SortLabDbContext db, TimeProvider clock)
+public sealed class MatchPersistence(SortLabDbContext db, TimeProvider clock, Engagement.EngagementService engagement)
 {
     private const int EloK = 32;
 
@@ -119,6 +119,8 @@ public sealed class MatchPersistence(SortLabDbContext db, TimeProvider clock)
                 if (o.TimeMs is { } t && !o.Flagged && (s.BestCompletionMs is null || t < s.BestCompletionMs)) s.BestCompletionMs = t;
                 s.Rating = Math.Max(100, s.Rating + delta);
                 s.UpdatedAt = now;
+                if (o.Status != PlayerStatuses.Forfeited)
+                    await engagement.OnBattleFinishedAsync(player, won, m.MatchType == MatchTypes.FourPlayers, ct);
 
                 if (coins != 0 || xp != 0)
                 {
@@ -152,6 +154,10 @@ public sealed class MatchPersistence(SortLabDbContext db, TimeProvider clock)
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+
+        // Achievements (first win, streaks, leagues…) after the result is safely stored.
+        foreach (var player in players.Values)
+            await engagement.CheckAchievementsAsync(player, ct);
 
         return new FinalizeResult(new MatchResult(m.MatchId, winner, isDraw, results), rewards);
     }

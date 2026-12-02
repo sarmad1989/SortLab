@@ -9,6 +9,7 @@ import 'core/providers.dart';
 import 'core/storage/local_storage.dart';
 import 'features/home/home_screen.dart';
 import 'features/social/social_listener.dart';
+import 'ui/cosmetics.dart';
 import 'ui/neon.dart';
 
 Future<void> main() async {
@@ -21,6 +22,7 @@ Future<void> main() async {
   ));
   final storage = await LocalStorage.open();
   await GameFx.instance.init();
+  await Cosmetics.load();
   final ads = AdService();
   ads.init();
   runApp(ProviderScope(
