@@ -455,8 +455,9 @@ class BattleController extends Notifier<BattleState> {
       countdownEndsAt: s.countdownEndsAt,
       endsAt: s.endsAt,
       clockOffset: s.serverTime.difference(DateTime.now().toUtc()),
-      result: state.result,
-      reward: state.reward,
+      // A new match (e.g. a rematch room) must not show the previous match's result or coins.
+      result: state.matchId == s.matchId ? state.result : null,
+      reward: state.matchId == s.matchId ? state.reward : null,
       hubStatus: state.hubStatus,
     );
   }

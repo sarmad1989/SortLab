@@ -67,6 +67,8 @@ class _SocialListenerState extends ConsumerState<SocialListener> {
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
     final battle = ref.read(battleProvider);
+    // Already in that room (both players tapped Rematch at the same time): nothing to ask.
+    if (battle.roomCode != null && battle.roomCode!.toUpperCase() == invite.roomCode.toUpperCase()) return;
     if (battle.phase != BattlePhase.idle && battle.phase != BattlePhase.completed && battle.phase != BattlePhase.cancelled) {
       // Busy in a match: don't interrupt, just mention it.
       scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(content: Text('${invite.fromDisplayName} invited you (room ${invite.roomCode})')));

@@ -42,7 +42,8 @@ public static class EngagementEndpoints
         g.MapPost("/shop/{itemId}/equip", (string itemId, ClaimsPrincipal u, EngagementService e, CancellationToken ct) =>
             Run(async () => { await e.EquipAsync(u.PlayerId(), itemId, ct); return new { equipped = itemId }; }));
 
-        // Rematch: opens a private room with the same game type and offers it to the other players.
+        // Rematch: opens a private room with the same game type and offers it to the other players
+        // (or joins the rematch room another player of that match already opened).
         g.MapPost("/matches/{id:guid}/rematch", async (Guid id, ClaimsPrincipal u, SortLabDbContext db, MatchService matches,
             Matchmaker mm, IHubContext<BattleHub, IBattleClient> hub, CancellationToken ct) =>
         {
@@ -54,8 +55,10 @@ public static class EngagementEndpoints
             var mine = match.Players.Single(p => p.PlayerId == me).Player!;
             mm.Cancel(me);
             var rating = await db.PlayerStats.Where(s => s.PlayerId == me).Select(s => (int?)s.Rating).SingleOrDefaultAsync(ct) ?? 1000;
-            var room = matches.CreatePrivateRoom(new PlayerInfo(me, mine.DisplayName, rating), match.MatchType, null);
+            // If the opponent already asked for a rematch, this joins their room instead of opening a second one.
+            var (room, created) = await matches.RematchAsync(id, new PlayerInfo(me, mine.DisplayName, rating), match.MatchType);
             if (room.Error is not null) return Results.Conflict(new ErrorResponse(room.Error));
+            if (!created) return Results.Ok(room.Value);
 
             var offer = new FriendInvite(me, mine.DisplayName, room.Value!.MatchId, room.Value.RoomCode!, match.MatchType);
             foreach (var other in match.Players.Where(p => p.PlayerId != me && p.Player!.AccountType != AccountTypes.Deleted))

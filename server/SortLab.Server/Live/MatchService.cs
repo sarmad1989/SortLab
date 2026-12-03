@@ -32,6 +32,8 @@ public sealed class MatchService(
     private readonly ConcurrentDictionary<Guid, Guid> _activeByPlayer = new();
     private readonly ConcurrentDictionary<string, (Guid MatchId, Guid PlayerId)> _connections = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _removeAfter = new();
+    /// <summary>Finished match id → the rematch room opened for it (so both players end up in the same room).</summary>
+    private readonly ConcurrentDictionary<Guid, Guid> _rematchRooms = new();
     private readonly object _createGate = new();
 
     public static string Group(Guid matchId) => $"match:{matchId}";
@@ -62,6 +64,48 @@ public sealed class MatchService(
                 _activeByPlayer[host.PlayerId] = match.Id;
                 return ServiceResult<MatchSnapshot>.Ok(match.Snapshot(Now));
             }
+        }
+    }
+
+    /// <summary>
+    /// Rematch after <paramref name="previousMatchId"/>: if another player of that match already opened a
+    /// rematch room that is still waiting, join it; otherwise open a new private room.
+    /// <c>Created</c> is true only when a new room was opened (the caller then offers it to the others).
+    /// </summary>
+    public async Task<(ServiceResult<MatchSnapshot> Room, bool Created)> RematchAsync(Guid previousMatchId, PlayerInfo player, string matchType)
+    {
+        string? joinCode = null;
+        lock (_createGate)
+        {
+            if (_rematchRooms.TryGetValue(previousMatchId, out var roomId) && _matches.TryGetValue(roomId, out var room))
+            {
+                lock (room.Gate)
+                {
+                    if (room.Status == MatchStatuses.Waiting && !room.IsOver && room.RoomCode is not null)
+                    {
+                        if (room.Find(player.PlayerId) is not null) return (ServiceResult<MatchSnapshot>.Ok(room.Snapshot(Now)), false);
+                        joinCode = room.RoomCode;
+                    }
+                }
+            }
+
+            if (joinCode is null)
+            {
+                var created = CreatePrivateRoom(player, matchType, null);
+                if (created.Value is not null) _rematchRooms[previousMatchId] = created.Value.MatchId;
+                return (created, created.Value is not null);
+            }
+        }
+
+        var joined = await JoinByCodeAsync(player, joinCode);
+        if (joined.Value is not null || joined.Error == "already_in_match") return (joined, false);
+
+        // The room filled up or closed in the meantime: open a fresh one.
+        lock (_createGate)
+        {
+            var created = CreatePrivateRoom(player, matchType, null);
+            if (created.Value is not null) _rematchRooms[previousMatchId] = created.Value.MatchId;
+            return (created, created.Value is not null);
         }
     }
 
@@ -335,6 +379,7 @@ public sealed class MatchService(
             if (now < when) continue;
             _removeAfter.TryRemove(id, out _);
             if (_matches.TryRemove(id, out var m) && m.RoomCode is not null) _roomCodes.TryRemove(m.RoomCode, out _);
+            foreach (var link in _rematchRooms.Where(r => r.Value == id).ToList()) _rematchRooms.TryRemove(link);
         }
     }
 

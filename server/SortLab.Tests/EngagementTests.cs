@@ -158,5 +158,14 @@ public class EngagementTests
         var offer = await bob.WaitForAsync<FriendInvite>(nameof(IBattleClient.RematchOffer));
         Assert.Equal(room.RoomCode, offer.RoomCode);
         Assert.Equal("Alice", offer.FromDisplayName);
+
+        // Bob taps Rematch too (instead of accepting): he joins Alice's room, not a second one.
+        var bobRoom = (await (await bob.Http.PostAsync($"/api/v1/matches/{found.MatchId}/rematch", null)).Content.ReadFromJsonAsync<MatchSnapshot>())!;
+        Assert.Equal(room.MatchId, bobRoom.MatchId);
+        Assert.Equal(2, bobRoom.Players.Count);
+
+        // Asking again is harmless: still the same room.
+        var again = (await (await alice.Http.PostAsync($"/api/v1/matches/{found.MatchId}/rematch", null)).Content.ReadFromJsonAsync<MatchSnapshot>())!;
+        Assert.Equal(room.MatchId, again.MatchId);
     }
 }
