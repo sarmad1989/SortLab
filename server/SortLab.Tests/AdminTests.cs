@@ -58,3 +58,18 @@ public class AdminTests
         Assert.DoesNotContain(bob.Auth.PlayerId.ToString(), found);
     }
 }
+
+public class AppConfigTests
+{
+    [Fact]
+    public async Task App_config_reports_the_minimum_build_without_sign_in()
+    {
+        await using var factory = new SortLabFactory();
+        var json = await factory.CreateClient().GetStringAsync("/api/v1/app/config");
+        Assert.Contains("\"minAndroidBuild\":0", json);
+
+        await using var raised = new SortLabFactory();
+        raised.Settings["App:MinAndroidBuild"] = "4";
+        Assert.Contains("\"minAndroidBuild\":4", await raised.CreateClient().GetStringAsync("/api/v1/app/config"));
+    }
+}

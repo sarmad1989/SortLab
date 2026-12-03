@@ -11,6 +11,7 @@ using SortLab.Server.Tournaments;
 
 namespace SortLab.Server.Api;
 
+public sealed record AppConfigResponse(int MinAndroidBuild);
 public sealed record RefreshRequest(string RefreshToken);
 public sealed record GuestRequest(string? DisplayName, string? CountryCode);
 public sealed record UpdateProfileRequest(string? DisplayName, string? AvatarId, string? Region);
@@ -219,6 +220,14 @@ public static partial class Endpoints
         app.MapAdminPages();
 
         app.MapGet("/health", (MatchService matches) => Results.Ok(new { status = "ok", liveMatches = matches.LiveMatchCount }));
+
+        // Read by the app at launch (no sign-in). Builds below minAndroidBuild must update before playing.
+        // Raise it with the env var App__MinAndroidBuild (the Play version code, e.g. 4 for 1.1.2+4).
+        app.MapGet("/api/v1/app/config", (IConfiguration cfg, HttpContext http) =>
+        {
+            http.Response.Headers.CacheControl = "no-cache";
+            return Results.Ok(new AppConfigResponse(cfg.GetValue("App:MinAndroidBuild", 0)));
+        });
     }
 
     private static IResult Conflict(string error) => Results.Conflict(new ErrorResponse(error));
