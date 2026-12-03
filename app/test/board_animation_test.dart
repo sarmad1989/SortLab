@@ -51,4 +51,52 @@ void main() {
     expect(board.tube(2), [1]);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('fast play: catch a ball mid-air and overlap flights', (tester) async {
+    final board = PuzzleState([
+      [0, 1],
+      [1, 0],
+      [],
+      [],
+    ], capacity: 2, colorCount: 2);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) => BoardView(
+            board: board,
+            onMove: (from, to) {
+              setState(() => board.applyMove(from, to));
+              return true;
+            },
+          ),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(seconds: 2));
+    final tubes = find.byType(GestureDetector);
+    Future<void> frames(int n) async {
+      for (var i = 0; i < n; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await tester.tap(tubes.at(0)); // pick
+    await frames(4); // tap the target before the lift finished
+    await tester.tap(tubes.at(2)); // ball flies 0 → 2
+    await frames(8);
+    await tester.tap(tubes.at(2)); // catch it while it is still flying in
+    await frames(3);
+    await tester.tap(tubes.at(3)); // and send it on to 3
+    await frames(3);
+    await tester.tap(tubes.at(1)); // second ball while the first is still in the air
+    await frames(2);
+    await tester.tap(tubes.at(0)); // 1 → 0 completes tube 0
+    await frames(60);
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(board.tube(3), [1]);
+    expect(board.tube(0), [0, 0]);
+    expect(board.tube(2), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 }

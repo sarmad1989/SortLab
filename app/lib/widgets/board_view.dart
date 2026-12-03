@@ -37,10 +37,29 @@ class BoardView extends StatefulWidget {
   State<BoardView> createState() => _BoardViewState();
 }
 
+/// A ball flying from wherever it was on screen ([start]) into slot [toSlot] of tube [to].
 class _Flight {
-  _Flight(this.from, this.to, this.fromSlot, this.toSlot, this.color);
-  final int from, to, fromSlot, toSlot;
+  _Flight(this.to, this.toSlot, this.color, this.start, this.controller);
+  final int to, toSlot;
   final Color color;
+  final Offset start;
+  final AnimationController controller;
+}
+
+/// A ball lifting out of its tube ([toLift]) or settling back into slot [slot], starting from [from].
+class _Motion {
+  _Motion(this.slot, this.from, this.toLift, this.controller);
+  final int slot;
+  final Offset from;
+  final bool toLift;
+  final AnimationController controller;
+}
+
+/// Squash + ripple of a ball that just landed.
+class _Landing {
+  _Landing(this.tube, this.slot, this.controller);
+  final int tube, slot;
+  final AnimationController controller;
 }
 
 class _Fx {
@@ -97,22 +116,19 @@ double _interval(double t, double start, double length) => ((t - start) / length
 
 class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   int? _selected;
-  _Flight? _fly;
   int? _shakeTube;
   bool _celebrated = false;
-  (int tube, int slot)? _landing;
+  _Geo? _g; // geometry of the last layout (taps always come after a build)
+  final List<_Flight> _flights = []; // several balls can be in the air at once (fast players)
+  final Map<(int, int), _Motion> _motions = {}; // (tube, slot) → lift / put-back in progress
+  final List<_Landing> _landings = [];
   final List<_Fx> _bursts = [];
   final List<_Fx> _jumps = [];
 
-  late final AnimationController _flight = AnimationController(vsync: this, duration: const Duration(milliseconds: 400))
-    ..addStatusListener((s) {
-      if (s == AnimationStatus.completed) _land();
-    });
   late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
   late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
   // Runs only while a ball is picked up (restarted from 0 so the bob starts smoothly); idle boards don't redraw.
   late final AnimationController _hover = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
-  late final AnimationController _squash = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
   late final AnimationController _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
   late final AnimationController _confetti = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
 
@@ -128,36 +144,178 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     final b = widget.board;
     if (widget.introKey != old.introKey) {
       _celebrated = false;
-      _setSelected(null);
+      _clearMoving();
       _intro.forward(from: 0);
     }
     if (!b.isSolved) _celebrated = false; // undo / restart
+
+    // Drop animations that no longer match the board (undo, restart, server resync).
+    bool gone(int tube, int slot) => tube >= b.tubeCount || slot >= b.tube(tube).length;
+    for (final f in [..._flights]) {
+      if (gone(f.to, f.toSlot)) _removeFlight(f);
+    }
+    for (final key in [..._motions.keys]) {
+      if (gone(key.$1, key.$2)) _removeMotion(key);
+    }
     final sel = _selected;
-    if (!widget.enabled || (sel != null && (sel >= b.tubeCount || b.tube(sel).isEmpty))) _setSelected(null);
+    if (sel != null && (sel >= b.tubeCount || b.tube(sel).isEmpty || !_motions.containsKey((sel, b.tube(sel).length - 1)))) {
+      _dropSelection(); // the lifted ball is no longer the top ball
+    } else if (!widget.enabled) {
+      _select(null);
+    }
   }
 
   @override
   void dispose() {
-    for (final c in [_flight, _shake, _intro, _hover, _squash, _wave, _confetti]) {
+    for (final c in [_shake, _intro, _hover, _wave, _confetti]) {
       c.dispose();
     }
-    for (final f in [..._bursts, ..._jumps]) {
-      f.controller.dispose();
+    for (final c in [
+      for (final f in _flights) f.controller,
+      for (final m in _motions.values) m.controller,
+      for (final l in _landings) l.controller,
+      for (final f in [..._bursts, ..._jumps]) f.controller,
+    ]) {
+      c.dispose();
     }
     super.dispose();
   }
 
-  /// Changes the picked tube and starts/stops the hover animation with it.
-  void _setSelected(int? i) {
-    if (_selected == i) return;
+  /// Stops a controller now and disposes it after the frame (it may still be listened to this frame).
+  void _retire(AnimationController c) {
+    c.stop();
+    WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose());
+  }
+
+  void _removeFlight(_Flight f) {
+    if (_flights.remove(f)) _retire(f.controller);
+  }
+
+  void _removeMotion((int, int) key) {
+    final m = _motions.remove(key);
+    if (m != null) _retire(m.controller);
+  }
+
+  void _clearMoving() {
+    for (final f in [..._flights]) {
+      _removeFlight(f);
+    }
+    for (final key in [..._motions.keys]) {
+      _removeMotion(key);
+    }
+    for (final l in _landings) {
+      _retire(l.controller);
+    }
+    _landings.clear();
+    _dropSelection();
+  }
+
+  /// Forgets the selection without animating the ball back.
+  void _dropSelection() {
+    _selected = null;
+    _hover.stop();
+    _hover.value = 0;
+  }
+
+  _Flight? _flightInto(int tube, int slot) {
+    for (final f in _flights) {
+      if (f.to == tube && f.toSlot == slot) return f;
+    }
+    return null;
+  }
+
+  /// Where a lifting / settling ball is now, without the hover bob.
+  Offset _motionBase(int tube, _Motion m, _Geo g) {
+    final v = m.controller.value;
+    final target = m.toLift ? g.liftPos(tube) : g.slot(tube, m.slot);
+    final t = m.toLift ? Curves.easeOutBack.transform(v) : Curves.easeOutCubic.transform(v);
+    return Offset.lerp(m.from, target, t)!;
+  }
+
+  /// The hover bob, faded in as the ball rises so it never jumps.
+  double _hoverDy(_Motion m, _Geo g) => m.toLift ? math.sin(_hover.value * 2 * math.pi) * g.ball * 0.08 * m.controller.value : 0.0;
+
+  /// Where the ball in [tube] / [slot] is drawn right now (ignoring tube shake / jumps).
+  Offset _ballPos(int tube, int slot, _Geo g) {
+    final f = _flightInto(tube, slot);
+    if (f != null) return _flightPos(f, f.controller.value, g).$1;
+    final m = _motions[(tube, slot)];
+    if (m != null) return _motionBase(tube, m, g) + Offset(0, _hoverDy(m, g));
+    return g.slot(tube, slot);
+  }
+
+  /// Position of a flying ball at time [t] (0..1) and how far into the final drop it is (0..1).
+  /// One continuous path: an arc from where the ball was to just above the target tube, then
+  /// straight down into the slot, at a steady speed (no stop above the tube).
+  (Offset, double) _flightPos(_Flight f, double t, _Geo g) {
+    final a = f.start, b = g.liftPos(f.to), end = g.slot(f.to, f.toSlot);
+    final control = Offset((a.dx + b.dx) / 2, math.min(a.dy, b.dy) - g.ball * 1.4);
+    Offset bez(double u) => Offset(
+      (1 - u) * (1 - u) * a.dx + 2 * (1 - u) * u * control.dx + u * u * b.dx,
+      (1 - u) * (1 - u) * a.dy + 2 * (1 - u) * u * control.dy + u * u * b.dy,
+    );
+    const samples = 16;
+    final lens = <double>[0];
+    for (var k = 1; k <= samples; k++) {
+      lens.add(lens.last + (bez(k / samples) - bez((k - 1) / samples)).distance);
+    }
+    final arcLen = lens.last;
+    final dropLen = math.max(0.0, end.dy - b.dy);
+    final total = math.max(1.0, arcLen + dropLen);
+
+    final d = Curves.easeInOutCubic.transform(t.clamp(0.0, 1.0)) * total;
+    if (d >= arcLen) {
+      final q = dropLen == 0 ? 1.0 : ((d - arcLen) / dropLen).clamp(0.0, 1.0);
+      return (Offset(b.dx, b.dy + (end.dy - b.dy) * q), q);
+    }
+    var k = 1;
+    while (k < samples && lens[k] < d) {
+      k++;
+    }
+    final seg = lens[k] - lens[k - 1];
+    final u = (k - 1 + (seg == 0 ? 0 : (d - lens[k - 1]) / seg)) / samples;
+    return (bez(u), 0.0);
+  }
+
+  /// Lifts the top ball of [tube] or settles it back, starting from wherever it is drawn now
+  /// (even mid-air while it is still flying in).
+  void _startMotion(int tube, {required bool toLift}) {
+    final g = _g;
+    final b = widget.board;
+    if (g == null || tube >= b.tubeCount || b.tube(tube).isEmpty) return;
+    final slot = b.tube(tube).length - 1;
+    final from = _ballPos(tube, slot, g);
+    final f = _flightInto(tube, slot);
+    if (f != null) _removeFlight(f); // caught mid-air: it continues from here
+    _removeMotion((tube, slot));
+
+    final c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: toLift ? 230 : 210),
+    );
+    final m = _Motion(slot, from, toLift, c);
+    _motions[(tube, slot)] = m;
+    c.forward().whenComplete(() {
+      // A lifted ball stays lifted; a settled ball becomes a normal resting ball.
+      if (!mounted || toLift || _motions[(tube, slot)] != m) return;
+      setState(() => _removeMotion((tube, slot)));
+    });
+  }
+
+  /// Changes the picked tube: the old ball settles back, the new one lifts.
+  void _select(int? i) {
+    final old = _selected;
+    if (old == i) return;
     _selected = i;
-    if (i == null) {
-      _hover.stop();
-      _hover.value = 0;
-    } else {
+    if (old != null) _startMotion(old, toLift: false);
+    if (i != null) {
+      _startMotion(i, toLift: true);
       _hover
         ..value = 0
         ..repeat();
+    } else {
+      _hover.stop();
+      _hover.value = 0;
     }
   }
 
@@ -170,7 +328,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
     if (sel == null) {
       if (_canPick(i)) {
-        setState(() => _setSelected(i));
+        setState(() => _select(i));
         GameFx.instance.play(Sfx.pick);
       } else if (board.tube(i).isNotEmpty) {
         _shakeIt(i); // complete tube: nothing to pick
@@ -178,22 +336,33 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       return;
     }
     if (sel == i) {
-      setState(() => _setSelected(null)); // put it back
+      setState(() => _select(null)); // put it back
       return;
     }
 
     final fromSlot = board.tube(sel).length - 1;
     final toSlot = board.tube(i).length;
     final color = Neon.balls[board.tube(sel).last % Neon.balls.length];
-    if (board.checkMove(sel, i) == MoveCheck.ok && widget.onMove(sel, i)) {
-      if (_fly != null) _land(); // finish the previous flight instantly
-      setState(() {
-        _fly = _Flight(sel, i, fromSlot, toSlot, color);
-        _setSelected(null);
-      });
-      _flight.forward(from: 0);
-    } else if (_canPick(i)) {
-      setState(() => _setSelected(i)); // switch selection instead of failing silently
+    final g = _g;
+    if (g != null && board.checkMove(sel, i) == MoveCheck.ok) {
+      // Capture where the ball is drawn before the board changes: the flight starts exactly there.
+      final start = _ballPos(sel, fromSlot, g);
+      if (widget.onMove(sel, i)) {
+        _removeMotion((sel, fromSlot));
+        _dropSelection();
+        final len = (g.liftPos(i) - start).distance + (g.slot(i, toSlot).dy - g.liftPos(i).dy);
+        final c = AnimationController(
+          vsync: this,
+          duration: Duration(milliseconds: (300 + len * 0.4).clamp(340, 520).round()),
+        );
+        final f = _Flight(i, toSlot, color, start, c);
+        setState(() => _flights.add(f));
+        c.forward().whenComplete(() => _land(f));
+        return;
+      }
+    }
+    if (_canPick(i)) {
+      setState(() => _select(i)); // switch selection instead of failing silently
       GameFx.instance.play(Sfx.pick);
     } else {
       _shakeIt(i);
@@ -206,14 +375,19 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     GameFx.instance.play(Sfx.invalid);
   }
 
-  void _land() {
-    final fly = _fly;
-    if (fly == null || !mounted) return;
+  void _land(_Flight fly) {
+    if (!mounted || !_flights.contains(fly)) return;
+    final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+    final landing = _Landing(fly.to, fly.toSlot, c);
     setState(() {
-      _fly = null;
-      _landing = (fly.to, fly.toSlot);
+      _removeFlight(fly);
+      _landings.add(landing);
     });
-    _squash.forward(from: 0);
+    c.forward().whenComplete(() {
+      if (!mounted || !_landings.remove(landing)) return;
+      setState(() {});
+      _retire(c);
+    });
     GameFx.instance.play(Sfx.drop);
     // The caller's board may update on the next frame (online play), so check after it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -253,10 +427,19 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight.isFinite ? constraints.maxHeight : 520);
-        final g = _Geo.compute(size, board.tubeCount, board.capacity);
+        final g = _g = _Geo.compute(size, board.tubeCount, board.capacity);
 
         return AnimatedBuilder(
-          animation: Listenable.merge([_shake, _intro, _hover, _squash, _wave, ..._jumps.map((j) => j.controller)]),
+          animation: Listenable.merge([
+            _shake,
+            _intro,
+            _hover,
+            _wave,
+            for (final j in _jumps) j.controller,
+            for (final f in _flights) f.controller,
+            for (final m in _motions.values) m.controller,
+            for (final l in _landings) l.controller,
+          ]),
           builder: (context, _) {
             final n = board.tubeCount;
             final intro = _intro.value;
@@ -286,11 +469,11 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
             final children = <Widget>[];
 
-            // Ripple of the latest landing (behind the balls).
-            final landing = _landing;
-            if (landing != null && _squash.isAnimating && landing.$1 < n) {
-              final p = g.slot(landing.$1, landing.$2) + Offset(0, g.ball * 0.45 + tubeDy(landing.$1));
-              final t = _squash.value;
+            // Ripples of recent landings (behind the balls).
+            for (final landing in _landings) {
+              if (landing.tube >= n) continue;
+              final p = g.slot(landing.tube, landing.slot) + Offset(0, g.ball * 0.45 + tubeDy(landing.tube));
+              final t = landing.controller.value;
               children.add(
                 Positioned(
                   left: p.dx - g.tubeW * 0.6,
@@ -381,9 +564,11 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
             // Pulsing glow ring under the hovering (selected) ball.
             final sel = _selected;
-            if (sel != null && sel < n && board.tube(sel).isNotEmpty) {
+            final selMotion = sel != null && sel < n && board.tube(sel).isNotEmpty ? _motions[(sel, board.tube(sel).length - 1)] : null;
+            if (sel != null && selMotion != null) {
               final p = g.liftPos(sel);
-              final pulse = 0.5 + 0.5 * math.sin(_hover.value * 2 * math.pi);
+              // Fades in as the ball arrives.
+              final pulse = (0.5 + 0.5 * math.sin(_hover.value * 2 * math.pi)) * selMotion.controller.value;
               final c = Neon.balls[board.tube(sel).last % Neon.balls.length];
               final r = g.ball * (0.75 + 0.15 * pulse);
               children.add(
@@ -396,7 +581,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: c.withValues(alpha: 0.35 + 0.4 * pulse), width: 2),
+                        border: Border.all(color: c.withValues(alpha: (0.35 + 0.4 * pulse) * selMotion.controller.value), width: 2),
                         boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35 * pulse), blurRadius: 18)],
                       ),
                     ),
@@ -405,33 +590,38 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               );
             }
 
-            // Balls resting in tubes (the top ball of the selected tube hovers above it).
+            // Glow grows with height above the slot; stepped so a hovering ball isn't repainted every frame.
+            double glowFor(double lift) => 1 + (lift.clamp(0.0, 1.0) * 8).round() / 10;
+
+            // Balls resting in tubes; a picked ball lifts above its tube and hovers.
             for (var i = 0; i < n; i++) {
               final balls = board.tube(i);
               for (var k = 0; k < balls.length; k++) {
-                final fly = _fly;
-                if (fly != null && ((i == fly.from && k == fly.fromSlot) || (i == fly.to && k == fly.toSlot))) continue;
-                final lifted = _selected == i && k == balls.length - 1;
-                final p = lifted ? g.liftPos(i) : g.slot(i, k);
+                if (_flightInto(i, k) != null) continue; // drawn by its flight below
+                final slot = g.slot(i, k);
+                final m = _motions[(i, k)];
+                final base = m == null ? slot : _motionBase(i, m, g);
+                final p = m == null ? slot : base + Offset(0, _hoverDy(m, g));
+                final liftH = slot.dy - g.liftPos(i).dy;
+                final glow = glowFor(liftH <= 0 ? 0 : (slot.dy - base.dy) / liftH);
 
                 // Intro: each ball rains down into its tube, staggered by tube and height.
                 final tb = _interval(intro, 0.12 + i * 0.045 + k * 0.06, 0.42);
-                final introDy = -(1 - Curves.bounceOut.transform(tb)) * (p.dy + g.ball);
-                final hoverDy = lifted ? math.sin(_hover.value * 2 * math.pi) * g.ball * 0.08 : 0.0;
+                final introDy = -(1 - Curves.bounceOut.transform(tb)) * (slot.dy + g.ball);
 
-                // Squash & stretch on the ball that just landed.
+                // Squash & stretch on a ball that just landed.
                 var sx = 1.0, sy = 1.0;
-                if (landing != null && landing.$1 == i && landing.$2 == k && _squash.isAnimating) {
-                  final s = math.sin(math.pi * _squash.value) * (1 - _squash.value);
+                for (final l in _landings) {
+                  if (l.tube != i || l.slot != k) continue;
+                  final v = l.controller.value;
+                  final s = math.sin(math.pi * v) * (1 - v);
                   sx = 1 + 0.28 * s;
                   sy = 1 - 0.24 * s;
                 }
 
                 children.add(
-                  AnimatedPositioned(
+                  Positioned(
                     key: ValueKey('b$i-$k'),
-                    duration: Duration(milliseconds: lifted ? 220 : 200),
-                    curve: lifted ? Curves.easeOutBack : Curves.easeOutCubic,
                     left: p.dx - g.ball / 2,
                     top: p.dy - g.ball / 2,
                     width: g.ball,
@@ -440,11 +630,11 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                       child: Opacity(
                         opacity: tb > 0 ? 1 : 0,
                         child: Transform.translate(
-                          offset: Offset(shakeDx(i), tubeDy(i) + introDy + hoverDy),
+                          offset: Offset(shakeDx(i), tubeDy(i) + introDy),
                           child: Transform(
                             alignment: Alignment.bottomCenter,
                             transform: Matrix4.diagonal3Values(sx, sy, 1),
-                            child: NeonBall(color: Neon.balls[balls[k] % Neon.balls.length], size: g.ball, glow: lifted ? 1.8 : 1),
+                            child: NeonBall(color: Neon.balls[balls[k] % Neon.balls.length], size: g.ball, glow: glow),
                           ),
                         ),
                       ),
@@ -454,91 +644,44 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               }
             }
 
-            // The ball in flight: arc with a comet trail, then a stretched drop with a bounce.
-            final fly = _fly;
-            if (fly != null) {
+            // Balls in flight: arc with a comet trail, then a gentle stretch as they drop in.
+            // The glow fades from "lifted" to "resting" during the drop, so landing doesn't pop.
+            for (final fly in _flights) {
+              final t = fly.controller.value;
+              final (p, drop) = _flightPos(fly, t, g);
+              final stretch = 1 + 0.12 * math.sin(math.pi * drop);
+              for (var j = 4; j >= 1; j--) {
+                if (t - j * 0.03 <= 0) continue;
+                final (tp, _) = _flightPos(fly, t - j * 0.03, g);
+                final size = g.ball * (1 - j * 0.1);
+                children.add(
+                  Positioned(
+                    left: tp.dx - size / 2,
+                    top: tp.dy - size / 2,
+                    width: size,
+                    height: size,
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: 0.3 * (1 - j / 5) * (1 - drop),
+                        child: NeonBall(color: fly.color, size: size, glow: 0.6),
+                      ),
+                    ),
+                  ),
+                );
+              }
               children.add(
-                AnimatedBuilder(
-                  animation: _flight,
-                  builder: (context, _) {
-                    final a = g.liftPos(fly.from), b = g.liftPos(fly.to), end = g.slot(fly.to, fly.toSlot);
-                    // One continuous path: an arc over to the target tube, then straight down into the slot.
-                    // Moving at a steady speed along the whole path (no stop above the tube, no bounce jitter);
-                    // the landing squash is played by the resting ball.
-                    final control = Offset((a.dx + b.dx) / 2, math.min(a.dy, b.dy) - g.ball * 1.4);
-                    Offset bez(double u) => Offset(
-                      (1 - u) * (1 - u) * a.dx + 2 * (1 - u) * u * control.dx + u * u * b.dx,
-                      (1 - u) * (1 - u) * a.dy + 2 * (1 - u) * u * control.dy + u * u * b.dy,
-                    );
-                    const samples = 16;
-                    final lens = <double>[0];
-                    for (var k = 1; k <= samples; k++) {
-                      lens.add(lens.last + (bez(k / samples) - bez((k - 1) / samples)).distance);
-                    }
-                    final arcLen = lens.last;
-                    final dropLen = math.max(0.0, end.dy - b.dy);
-                    final total = math.max(1.0, arcLen + dropLen);
-
-                    // Position along the path for overall time t, and how far into the drop it is (0..1).
-                    (Offset, double) at(double t) {
-                      final d = Curves.easeInOutCubic.transform(t.clamp(0.0, 1.0)) * total;
-                      if (d >= arcLen) {
-                        final q = dropLen == 0 ? 1.0 : ((d - arcLen) / dropLen).clamp(0.0, 1.0);
-                        return (Offset(b.dx, b.dy + (end.dy - b.dy) * q), q);
-                      }
-                      var k = 1;
-                      while (k < samples && lens[k] < d) {
-                        k++;
-                      }
-                      final seg = lens[k] - lens[k - 1];
-                      final u = (k - 1 + (seg == 0 ? 0 : (d - lens[k - 1]) / seg)) / samples;
-                      return (bez(u), 0.0);
-                    }
-
-                    final t = _flight.value;
-                    final (p, drop) = at(t);
-                    // Gentle stretch while dropping into the tube, eased in and out (no snapping).
-                    final stretch = 1 + 0.12 * math.sin(math.pi * drop);
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        for (var j = 4; j >= 1; j--)
-                          if (t - j * 0.03 > 0)
-                            Builder(
-                              builder: (context) {
-                                final (tp, _) = at(t - j * 0.03);
-                                final size = g.ball * (1 - j * 0.1);
-                                return Positioned(
-                                  left: tp.dx - size / 2,
-                                  top: tp.dy - size / 2,
-                                  width: size,
-                                  height: size,
-                                  child: IgnorePointer(
-                                    child: Opacity(
-                                      // The trail fades out smoothly as the ball drops into the tube.
-                                      opacity: 0.3 * (1 - j / 5) * (1 - drop),
-                                      child: NeonBall(color: fly.color, size: size, glow: 0.6),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                        Positioned(
-                          left: p.dx - g.ball / 2,
-                          top: p.dy - g.ball / 2,
-                          width: g.ball,
-                          height: g.ball,
-                          child: IgnorePointer(
-                            child: Transform(
-                              alignment: Alignment.center,
-                              transform: Matrix4.diagonal3Values(2 - stretch, stretch, 1),
-                              child: NeonBall(color: fly.color, size: g.ball, glow: 1.8),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                Positioned(
+                  left: p.dx - g.ball / 2,
+                  top: p.dy - g.ball / 2,
+                  width: g.ball,
+                  height: g.ball,
+                  child: IgnorePointer(
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.diagonal3Values(2 - stretch, stretch, 1),
+                      child: NeonBall(color: fly.color, size: g.ball, glow: glowFor(1 - drop)),
+                    ),
+                  ),
                 ),
               );
             }
