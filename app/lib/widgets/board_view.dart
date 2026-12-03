@@ -110,7 +110,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     });
   late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
   late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
-  late final AnimationController _hover = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+  // Runs only while a ball is picked up (restarted from 0 so the bob starts smoothly); idle boards don't redraw.
+  late final AnimationController _hover = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
   late final AnimationController _squash = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
   late final AnimationController _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
   late final AnimationController _confetti = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
@@ -127,12 +128,12 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     final b = widget.board;
     if (widget.introKey != old.introKey) {
       _celebrated = false;
-      _selected = null;
+      _setSelected(null);
       _intro.forward(from: 0);
     }
     if (!b.isSolved) _celebrated = false; // undo / restart
     final sel = _selected;
-    if (!widget.enabled || (sel != null && (sel >= b.tubeCount || b.tube(sel).isEmpty))) _selected = null;
+    if (!widget.enabled || (sel != null && (sel >= b.tubeCount || b.tube(sel).isEmpty))) _setSelected(null);
   }
 
   @override
@@ -146,6 +147,20 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// Changes the picked tube and starts/stops the hover animation with it.
+  void _setSelected(int? i) {
+    if (_selected == i) return;
+    _selected = i;
+    if (i == null) {
+      _hover.stop();
+      _hover.value = 0;
+    } else {
+      _hover
+        ..value = 0
+        ..repeat();
+    }
+  }
+
   bool _canPick(int i) => widget.board.tube(i).isNotEmpty && !widget.board.isTubeComplete(i);
 
   void _tap(int i) {
@@ -155,7 +170,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
     if (sel == null) {
       if (_canPick(i)) {
-        setState(() => _selected = i);
+        setState(() => _setSelected(i));
         GameFx.instance.play(Sfx.pick);
       } else if (board.tube(i).isNotEmpty) {
         _shakeIt(i); // complete tube: nothing to pick
@@ -163,7 +178,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       return;
     }
     if (sel == i) {
-      setState(() => _selected = null); // put it back
+      setState(() => _setSelected(null)); // put it back
       return;
     }
 
@@ -174,11 +189,11 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       if (_fly != null) _land(); // finish the previous flight instantly
       setState(() {
         _fly = _Flight(sel, i, fromSlot, toSlot, color);
-        _selected = null;
+        _setSelected(null);
       });
       _flight.forward(from: 0);
     } else if (_canPick(i)) {
-      setState(() => _selected = i); // switch selection instead of failing silently
+      setState(() => _setSelected(i)); // switch selection instead of failing silently
       GameFx.instance.play(Sfx.pick);
     } else {
       _shakeIt(i);
@@ -219,7 +234,10 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   }
 
   void _spawn(List<_Fx> list, int tube, Color color, int ms) {
-    final c = AnimationController(vsync: this, duration: Duration(milliseconds: ms));
+    final c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: ms),
+    );
     final fx = _Fx(c, tube, color);
     setState(() => list.add(fx));
     c.forward().whenComplete(() {
@@ -232,296 +250,363 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final board = widget.board;
-    return LayoutBuilder(builder: (context, constraints) {
-      final size = Size(constraints.maxWidth, constraints.maxHeight.isFinite ? constraints.maxHeight : 520);
-      final g = _Geo.compute(size, board.tubeCount, board.capacity);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight.isFinite ? constraints.maxHeight : 520);
+        final g = _Geo.compute(size, board.tubeCount, board.capacity);
 
-      return AnimatedBuilder(
-        animation: Listenable.merge([_shake, _intro, _hover, _squash, _wave, ..._jumps.map((j) => j.controller)]),
-        builder: (context, _) {
-          final n = board.tubeCount;
-          final intro = _intro.value;
+        return AnimatedBuilder(
+          animation: Listenable.merge([_shake, _intro, _hover, _squash, _wave, ..._jumps.map((j) => j.controller)]),
+          builder: (context, _) {
+            final n = board.tubeCount;
+            final intro = _intro.value;
 
-          double shakeDx(int tube) {
-            if (tube != _shakeTube || !_shake.isAnimating) return 0;
-            final t = _shake.value;
-            return math.sin(t * math.pi * 6) * (1 - t) * g.tubeW * 0.15;
-          }
-
-          // Vertical offset of a whole tube: intro rise, completion jump, solve wave.
-          double tubeDy(int i) {
-            var dy = 0.0;
-            final ti = _interval(intro, i * 0.04, 0.4);
-            dy += (1 - Curves.easeOutBack.transform(ti)) * g.ball * 1.6;
-            for (final j in _jumps) {
-              if (j.tube == i) dy -= g.ball * 0.55 * math.sin(math.pi * Curves.easeOut.transform(j.controller.value));
+            double shakeDx(int tube) {
+              if (tube != _shakeTube || !_shake.isAnimating) return 0;
+              final t = _shake.value;
+              return math.sin(t * math.pi * 6) * (1 - t) * g.tubeW * 0.15;
             }
-            if (_wave.isAnimating) {
-              final w = _interval(_wave.value, i / math.max(1, n) * 0.5, 0.35);
-              dy -= g.ball * 0.7 * math.sin(math.pi * w);
-            }
-            return dy;
-          }
 
-          double tubeOpacity(int i) => _interval(intro, i * 0.04, 0.25);
-
-          final children = <Widget>[];
-
-          // Ripple of the latest landing (behind the balls).
-          final landing = _landing;
-          if (landing != null && _squash.isAnimating && landing.$1 < n) {
-            final p = g.slot(landing.$1, landing.$2) + Offset(0, g.ball * 0.45 + tubeDy(landing.$1));
-            final t = _squash.value;
-            children.add(Positioned(
-              left: p.dx - g.tubeW * 0.6,
-              top: p.dy - g.tubeW * 0.25,
-              width: g.tubeW * 1.2,
-              height: g.tubeW * 0.5,
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: (1 - t) * 0.8,
-                  child: Transform.scale(
-                    scaleX: 0.4 + t * 0.8,
-                    scaleY: 0.4 + t * 0.6,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.all(Radius.elliptical(g.tubeW * 0.6, g.tubeW * 0.25)),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.7), width: 2),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ));
-          }
-
-          // A glowing glass lab shelf under each row of tubes.
-          final rowsY = <double>{for (final o in g.origins) o.dy};
-          for (final y in rowsY) {
-            final inRow = [for (var i = 0; i < n; i++) if (g.origins[i].dy == y) g.origins[i].dx];
-            final left = inRow.reduce(math.min) - g.tubeW * 0.45;
-            final right = inRow.reduce(math.max) + g.tubeW * 1.45;
-            children.add(Positioned(
-              left: left,
-              top: y + g.tubeH + g.tubeW * 0.02,
-              width: right - left,
-              height: g.tubeW * 0.9,
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: _interval(intro, 0, 0.3),
-                  child: CustomPaint(painter: _ShelfPainter()),
-                ),
-              ),
-            ));
-          }
-
-          // Tubes (also the tap targets, including the space above them).
-          for (var i = 0; i < n; i++) {
-            final o = g.origins[i];
-            final complete = board.isTubeComplete(i);
-            final tint = complete ? Neon.balls[board.tube(i).first % Neon.balls.length] : null;
-            children.add(Positioned(
-              left: o.dx - g.tubeW * 0.15,
-              top: o.dy - g.lift,
-              width: g.tubeW * 1.3,
-              height: g.lift + g.tubeH + g.tubeW * 0.15,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _tap(i),
-                child: Opacity(
-                  opacity: tubeOpacity(i),
-                  child: Transform.translate(
-                    offset: Offset(shakeDx(i), tubeDy(i)),
-                    child: Padding(
-                      padding: EdgeInsets.only(top: g.lift, left: g.tubeW * 0.15, right: g.tubeW * 0.15, bottom: g.tubeW * 0.15),
-                      child: CustomPaint(
-                        painter: _TubePainter(
-                          selected: _selected == i,
-                          completeColor: tint,
-                          invalid: _shakeTube == i && _shake.isAnimating,
-                          skin: Cosmetics.tube.value,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ));
-          }
-
-          // Pulsing glow ring under the hovering (selected) ball.
-          final sel = _selected;
-          if (sel != null && sel < n && board.tube(sel).isNotEmpty) {
-            final p = g.liftPos(sel);
-            final pulse = 0.5 + 0.5 * math.sin(_hover.value * 2 * math.pi);
-            final c = Neon.balls[board.tube(sel).last % Neon.balls.length];
-            final r = g.ball * (0.75 + 0.15 * pulse);
-            children.add(Positioned(
-              left: p.dx - r,
-              top: p.dy - r + tubeDy(sel),
-              width: r * 2,
-              height: r * 2,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: c.withValues(alpha: 0.35 + 0.4 * pulse), width: 2),
-                    boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35 * pulse), blurRadius: 18)],
-                  ),
-                ),
-              ),
-            ));
-          }
-
-          // Balls resting in tubes (the top ball of the selected tube hovers above it).
-          for (var i = 0; i < n; i++) {
-            final balls = board.tube(i);
-            for (var k = 0; k < balls.length; k++) {
-              final fly = _fly;
-              if (fly != null && ((i == fly.from && k == fly.fromSlot) || (i == fly.to && k == fly.toSlot))) continue;
-              final lifted = _selected == i && k == balls.length - 1;
-              final p = lifted ? g.liftPos(i) : g.slot(i, k);
-
-              // Intro: each ball rains down into its tube, staggered by tube and height.
-              final tb = _interval(intro, 0.12 + i * 0.045 + k * 0.06, 0.42);
-              final introDy = -(1 - Curves.bounceOut.transform(tb)) * (p.dy + g.ball);
-              final hoverDy = lifted ? math.sin(_hover.value * 2 * math.pi) * g.ball * 0.08 : 0.0;
-
-              // Squash & stretch on the ball that just landed.
-              var sx = 1.0, sy = 1.0;
-              if (landing != null && landing.$1 == i && landing.$2 == k && _squash.isAnimating) {
-                final s = math.sin(math.pi * _squash.value) * (1 - _squash.value);
-                sx = 1 + 0.28 * s;
-                sy = 1 - 0.24 * s;
+            // Vertical offset of a whole tube: intro rise, completion jump, solve wave.
+            double tubeDy(int i) {
+              var dy = 0.0;
+              final ti = _interval(intro, i * 0.04, 0.4);
+              dy += (1 - Curves.easeOutBack.transform(ti)) * g.ball * 1.6;
+              for (final j in _jumps) {
+                if (j.tube == i) dy -= g.ball * 0.55 * math.sin(math.pi * Curves.easeOut.transform(j.controller.value));
               }
-
-              children.add(AnimatedPositioned(
-                key: ValueKey('b$i-$k'),
-                duration: Duration(milliseconds: lifted ? 240 : 170),
-                curve: lifted ? Curves.easeOutBack : Curves.easeIn,
-                left: p.dx - g.ball / 2,
-                top: p.dy - g.ball / 2,
-                width: g.ball,
-                height: g.ball,
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: tb > 0 ? 1 : 0,
-                    child: Transform.translate(
-                      offset: Offset(shakeDx(i), tubeDy(i) + introDy + hoverDy),
-                      child: Transform(
-                        alignment: Alignment.bottomCenter,
-                        transform: Matrix4.diagonal3Values(sx, sy, 1),
-                        child: NeonBall(color: Neon.balls[balls[k] % Neon.balls.length], size: g.ball, glow: lifted ? 1.8 : 1),
-                      ),
-                    ),
-                  ),
-                ),
-              ));
+              if (_wave.isAnimating) {
+                final w = _interval(_wave.value, i / math.max(1, n) * 0.5, 0.35);
+                dy -= g.ball * 0.7 * math.sin(math.pi * w);
+              }
+              return dy;
             }
-          }
 
-          // The ball in flight: arc with a comet trail, then a stretched drop with a bounce.
-          final fly = _fly;
-          if (fly != null) {
-            children.add(AnimatedBuilder(
-              animation: _flight,
-              builder: (context, _) {
-                final a = g.liftPos(fly.from), b = g.liftPos(fly.to), end = g.slot(fly.to, fly.toSlot);
-                const split = 0.55;
-                Offset at(double t) {
-                  t = t.clamp(0.0, 1.0);
-                  if (t < split) {
-                    final u = Curves.easeInOut.transform(t / split);
-                    final control = Offset((a.dx + b.dx) / 2, math.min(a.dy, b.dy) - g.ball * 1.6);
-                    return Offset(
-                      (1 - u) * (1 - u) * a.dx + 2 * (1 - u) * u * control.dx + u * u * b.dx,
-                      (1 - u) * (1 - u) * a.dy + 2 * (1 - u) * u * control.dy + u * u * b.dy,
-                    );
-                  }
-                  return Offset.lerp(b, end, Curves.bounceOut.transform((t - split) / (1 - split)))!;
-                }
+            double tubeOpacity(int i) => _interval(intro, i * 0.04, 0.25);
 
-                final t = _flight.value;
-                final p = at(t);
-                // Stretch while falling fast in the drop segment.
-                final falling = t > split && t < split + 0.18;
-                final stretch = falling ? 1.18 : 1.0;
-                return Stack(clipBehavior: Clip.none, children: [
-                  for (var j = 4; j >= 1; j--)
-                    if (t - j * 0.035 > 0 && t < split + 0.1)
-                      Positioned(
-                        left: at(t - j * 0.035).dx - g.ball * (0.5 - j * 0.05),
-                        top: at(t - j * 0.035).dy - g.ball * (0.5 - j * 0.05),
-                        width: g.ball * (1 - j * 0.1),
-                        height: g.ball * (1 - j * 0.1),
-                        child: IgnorePointer(
-                          child: Opacity(
-                            opacity: 0.32 * (1 - j / 5),
-                            child: NeonBall(color: fly.color, size: g.ball * (1 - j * 0.1), glow: 0.6),
+            final children = <Widget>[];
+
+            // Ripple of the latest landing (behind the balls).
+            final landing = _landing;
+            if (landing != null && _squash.isAnimating && landing.$1 < n) {
+              final p = g.slot(landing.$1, landing.$2) + Offset(0, g.ball * 0.45 + tubeDy(landing.$1));
+              final t = _squash.value;
+              children.add(
+                Positioned(
+                  left: p.dx - g.tubeW * 0.6,
+                  top: p.dy - g.tubeW * 0.25,
+                  width: g.tubeW * 1.2,
+                  height: g.tubeW * 0.5,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: (1 - t) * 0.8,
+                      child: Transform.scale(
+                        scaleX: 0.4 + t * 0.8,
+                        scaleY: 0.4 + t * 0.6,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.all(Radius.elliptical(g.tubeW * 0.6, g.tubeW * 0.25)),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.7), width: 2),
                           ),
                         ),
                       ),
-                  Positioned(
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            // A glowing glass lab shelf under each row of tubes.
+            final rowsY = <double>{for (final o in g.origins) o.dy};
+            for (final y in rowsY) {
+              final inRow = [
+                for (var i = 0; i < n; i++)
+                  if (g.origins[i].dy == y) g.origins[i].dx,
+              ];
+              final left = inRow.reduce(math.min) - g.tubeW * 0.45;
+              final right = inRow.reduce(math.max) + g.tubeW * 1.45;
+              children.add(
+                Positioned(
+                  left: left,
+                  top: y + g.tubeH + g.tubeW * 0.02,
+                  width: right - left,
+                  height: g.tubeW * 0.9,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: _interval(intro, 0, 0.3),
+                      child: CustomPaint(painter: _ShelfPainter()),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            // Tubes (also the tap targets, including the space above them).
+            for (var i = 0; i < n; i++) {
+              final o = g.origins[i];
+              final complete = board.isTubeComplete(i);
+              final tint = complete ? Neon.balls[board.tube(i).first % Neon.balls.length] : null;
+              children.add(
+                Positioned(
+                  left: o.dx - g.tubeW * 0.15,
+                  top: o.dy - g.lift,
+                  width: g.tubeW * 1.3,
+                  height: g.lift + g.tubeH + g.tubeW * 0.15,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _tap(i),
+                    child: Opacity(
+                      opacity: tubeOpacity(i),
+                      child: Transform.translate(
+                        offset: Offset(shakeDx(i), tubeDy(i)),
+                        child: Padding(
+                          padding: EdgeInsets.only(top: g.lift, left: g.tubeW * 0.15, right: g.tubeW * 0.15, bottom: g.tubeW * 0.15),
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: _TubePainter(
+                                selected: _selected == i,
+                                completeColor: tint,
+                                invalid: _shakeTube == i && _shake.isAnimating,
+                                skin: Cosmetics.tube.value,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            // Pulsing glow ring under the hovering (selected) ball.
+            final sel = _selected;
+            if (sel != null && sel < n && board.tube(sel).isNotEmpty) {
+              final p = g.liftPos(sel);
+              final pulse = 0.5 + 0.5 * math.sin(_hover.value * 2 * math.pi);
+              final c = Neon.balls[board.tube(sel).last % Neon.balls.length];
+              final r = g.ball * (0.75 + 0.15 * pulse);
+              children.add(
+                Positioned(
+                  left: p.dx - r,
+                  top: p.dy - r + tubeDy(sel),
+                  width: r * 2,
+                  height: r * 2,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.withValues(alpha: 0.35 + 0.4 * pulse), width: 2),
+                        boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35 * pulse), blurRadius: 18)],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            // Balls resting in tubes (the top ball of the selected tube hovers above it).
+            for (var i = 0; i < n; i++) {
+              final balls = board.tube(i);
+              for (var k = 0; k < balls.length; k++) {
+                final fly = _fly;
+                if (fly != null && ((i == fly.from && k == fly.fromSlot) || (i == fly.to && k == fly.toSlot))) continue;
+                final lifted = _selected == i && k == balls.length - 1;
+                final p = lifted ? g.liftPos(i) : g.slot(i, k);
+
+                // Intro: each ball rains down into its tube, staggered by tube and height.
+                final tb = _interval(intro, 0.12 + i * 0.045 + k * 0.06, 0.42);
+                final introDy = -(1 - Curves.bounceOut.transform(tb)) * (p.dy + g.ball);
+                final hoverDy = lifted ? math.sin(_hover.value * 2 * math.pi) * g.ball * 0.08 : 0.0;
+
+                // Squash & stretch on the ball that just landed.
+                var sx = 1.0, sy = 1.0;
+                if (landing != null && landing.$1 == i && landing.$2 == k && _squash.isAnimating) {
+                  final s = math.sin(math.pi * _squash.value) * (1 - _squash.value);
+                  sx = 1 + 0.28 * s;
+                  sy = 1 - 0.24 * s;
+                }
+
+                children.add(
+                  AnimatedPositioned(
+                    key: ValueKey('b$i-$k'),
+                    duration: Duration(milliseconds: lifted ? 220 : 200),
+                    curve: lifted ? Curves.easeOutBack : Curves.easeOutCubic,
                     left: p.dx - g.ball / 2,
                     top: p.dy - g.ball / 2,
                     width: g.ball,
                     height: g.ball,
                     child: IgnorePointer(
-                      child: Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.diagonal3Values(2 - stretch, stretch, 1),
-                        child: NeonBall(color: fly.color, size: g.ball, glow: 1.8),
+                      child: Opacity(
+                        opacity: tb > 0 ? 1 : 0,
+                        child: Transform.translate(
+                          offset: Offset(shakeDx(i), tubeDy(i) + introDy + hoverDy),
+                          child: Transform(
+                            alignment: Alignment.bottomCenter,
+                            transform: Matrix4.diagonal3Values(sx, sy, 1),
+                            child: NeonBall(color: Neon.balls[balls[k] % Neon.balls.length], size: g.ball, glow: lifted ? 1.8 : 1),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ]);
-              },
-            ));
-          }
+                );
+              }
+            }
 
-          // Sparkle bursts and floating "Sorted!".
-          for (final burst in _bursts) {
-            children.add(Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: SparkleBurstPainter(progress: burst.controller, origin: g.rim(burst.tube), color: burst.color, scale: g.tubeW),
+            // The ball in flight: arc with a comet trail, then a stretched drop with a bounce.
+            final fly = _fly;
+            if (fly != null) {
+              children.add(
+                AnimatedBuilder(
+                  animation: _flight,
+                  builder: (context, _) {
+                    final a = g.liftPos(fly.from), b = g.liftPos(fly.to), end = g.slot(fly.to, fly.toSlot);
+                    // One continuous path: an arc over to the target tube, then straight down into the slot.
+                    // Moving at a steady speed along the whole path (no stop above the tube, no bounce jitter);
+                    // the landing squash is played by the resting ball.
+                    final control = Offset((a.dx + b.dx) / 2, math.min(a.dy, b.dy) - g.ball * 1.4);
+                    Offset bez(double u) => Offset(
+                      (1 - u) * (1 - u) * a.dx + 2 * (1 - u) * u * control.dx + u * u * b.dx,
+                      (1 - u) * (1 - u) * a.dy + 2 * (1 - u) * u * control.dy + u * u * b.dy,
+                    );
+                    const samples = 16;
+                    final lens = <double>[0];
+                    for (var k = 1; k <= samples; k++) {
+                      lens.add(lens.last + (bez(k / samples) - bez((k - 1) / samples)).distance);
+                    }
+                    final arcLen = lens.last;
+                    final dropLen = math.max(0.0, end.dy - b.dy);
+                    final total = math.max(1.0, arcLen + dropLen);
+
+                    // Position along the path for overall time t, and how far into the drop it is (0..1).
+                    (Offset, double) at(double t) {
+                      final d = Curves.easeInOutCubic.transform(t.clamp(0.0, 1.0)) * total;
+                      if (d >= arcLen) {
+                        final q = dropLen == 0 ? 1.0 : ((d - arcLen) / dropLen).clamp(0.0, 1.0);
+                        return (Offset(b.dx, b.dy + (end.dy - b.dy) * q), q);
+                      }
+                      var k = 1;
+                      while (k < samples && lens[k] < d) {
+                        k++;
+                      }
+                      final seg = lens[k] - lens[k - 1];
+                      final u = (k - 1 + (seg == 0 ? 0 : (d - lens[k - 1]) / seg)) / samples;
+                      return (bez(u), 0.0);
+                    }
+
+                    final t = _flight.value;
+                    final (p, drop) = at(t);
+                    // Gentle stretch while dropping into the tube, eased in and out (no snapping).
+                    final stretch = 1 + 0.12 * math.sin(math.pi * drop);
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        for (var j = 4; j >= 1; j--)
+                          if (t - j * 0.03 > 0)
+                            Builder(
+                              builder: (context) {
+                                final (tp, _) = at(t - j * 0.03);
+                                final size = g.ball * (1 - j * 0.1);
+                                return Positioned(
+                                  left: tp.dx - size / 2,
+                                  top: tp.dy - size / 2,
+                                  width: size,
+                                  height: size,
+                                  child: IgnorePointer(
+                                    child: Opacity(
+                                      // The trail fades out smoothly as the ball drops into the tube.
+                                      opacity: 0.3 * (1 - j / 5) * (1 - drop),
+                                      child: NeonBall(color: fly.color, size: size, glow: 0.6),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        Positioned(
+                          left: p.dx - g.ball / 2,
+                          top: p.dy - g.ball / 2,
+                          width: g.ball,
+                          height: g.ball,
+                          child: IgnorePointer(
+                            child: Transform(
+                              alignment: Alignment.center,
+                              transform: Matrix4.diagonal3Values(2 - stretch, stretch, 1),
+                              child: NeonBall(color: fly.color, size: g.ball, glow: 1.8),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-              ),
-            ));
-          }
-          for (final j in _jumps) {
-            final t = j.controller.value;
-            final rim = g.rim(j.tube);
-            children.add(Positioned(
-              left: rim.dx - 80,
-              top: rim.dy - g.lift - g.ball * 0.6 - t * g.ball * 1.6,
-              width: 160,
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: t < 0.75 ? 1 : (1 - t) / 0.25,
-                  child: Transform.scale(
-                    scale: 0.6 + 0.5 * Curves.elasticOut.transform(math.min(1, t * 2.5)),
-                    child: Text(
-                      'Sorted!',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        shadows: [Shadow(color: j.color, blurRadius: 12), Shadow(color: j.color, blurRadius: 24)],
+              );
+            }
+
+            // Sparkle bursts and floating "Sorted!".
+            for (final burst in _bursts) {
+              children.add(
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: SparkleBurstPainter(
+                        progress: burst.controller,
+                        origin: g.rim(burst.tube),
+                        color: burst.color,
+                        scale: g.tubeW,
                       ),
                     ),
                   ),
                 ),
+              );
+            }
+            for (final j in _jumps) {
+              final t = j.controller.value;
+              final rim = g.rim(j.tube);
+              children.add(
+                Positioned(
+                  left: rim.dx - 80,
+                  top: rim.dy - g.lift - g.ball * 0.6 - t * g.ball * 1.6,
+                  width: 160,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: t < 0.75 ? 1 : (1 - t) / 0.25,
+                      child: Transform.scale(
+                        scale: 0.6 + 0.5 * Curves.elasticOut.transform(math.min(1, t * 2.5)),
+                        child: Text(
+                          'Sorted!',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                            shadows: [
+                              Shadow(color: j.color, blurRadius: 12),
+                              Shadow(color: j.color, blurRadius: 24),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+            children.add(
+              Positioned.fill(
+                child: IgnorePointer(child: CustomPaint(painter: ConfettiPainter(_confetti))),
               ),
-            ));
-          }
-          children.add(Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: ConfettiPainter(_confetti)))));
+            );
 
-          return SizedBox(width: size.width, height: size.height, child: Stack(clipBehavior: Clip.none, children: children));
-        },
-      );
-    });
+            return SizedBox(
+              width: size.width,
+              height: size.height,
+              child: Stack(clipBehavior: Clip.none, children: children),
+            );
+          },
+        );
+      },
+    );
   }
 }
 
@@ -557,8 +642,12 @@ class _ShelfPainter extends CustomPainter {
     // Neon top edge (cyan → violet → pink).
     final edge = Rect.fromLTWH(slabH * 0.4, 0, w - slabH * 0.8, math.max(2, slabH * 0.16));
     final edgePaint = Paint()..shader = const LinearGradient(colors: [Neon.cyan, Neon.violet, Neon.pink]).createShader(edge);
-    canvas.drawRRect(RRect.fromRectAndRadius(edge.inflate(slabH * 0.12), Radius.circular(slabH)),
-        Paint()..shader = edgePaint.shader..maskFilter = MaskFilter.blur(BlurStyle.normal, slabH * 0.35));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(edge.inflate(slabH * 0.12), Radius.circular(slabH)),
+      Paint()
+        ..shader = edgePaint.shader
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, slabH * 0.35),
+    );
     canvas.drawRRect(RRect.fromRectAndRadius(edge, Radius.circular(slabH)), edgePaint);
   }
 
@@ -588,23 +677,29 @@ class _TubePainter extends CustomPainter {
     final edge = invalid
         ? const Color(0xFFFF4D6D)
         : completeColor != null
-            ? Neon.lime
-            : selected
-                ? Neon.cyan
-                : switch (skin) {
-                    'tube_neon' => Neon.violet,
-                    'tube_crystal' => Colors.white.withValues(alpha: 0.75),
-                    'tube_gold' => const Color(0xFFFFC93C),
-                    _ => Colors.white.withValues(alpha: 0.38),
-                  };
+        ? Neon.lime
+        : selected
+        ? Neon.cyan
+        : switch (skin) {
+            'tube_neon' => Neon.violet,
+            'tube_crystal' => Colors.white.withValues(alpha: 0.75),
+            'tube_gold' => const Color(0xFFFFC93C),
+            _ => Colors.white.withValues(alpha: 0.38),
+          };
     // Skins with a gradient edge (when not highlighted).
     final Shader? edgeShader = highlighted
         ? null
         : switch (skin) {
-            'tube_neon' => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                colors: [Neon.cyan, Neon.violet, Neon.pink]).createShader(Offset.zero & size),
-            'tube_gold' => const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-                colors: [Color(0xFFFFE8A3), Color(0xFFFFC93C), Color(0xFFB7791F), Color(0xFFFFD873)]).createShader(Offset.zero & size),
+            'tube_neon' => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Neon.cyan, Neon.violet, Neon.pink],
+            ).createShader(Offset.zero & size),
+            'tube_gold' => const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFFFE8A3), Color(0xFFFFC93C), Color(0xFFB7791F), Color(0xFFFFD873)],
+            ).createShader(Offset.zero & size),
             _ => null,
           };
     final thick = skin == 'tube_gold' || skin == 'tube_neon' ? 1.35 : 1.0;
@@ -627,11 +722,7 @@ class _TubePainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.13),
-            Colors.white.withValues(alpha: 0.04),
-            Colors.white.withValues(alpha: 0.10),
-          ],
+          colors: [Colors.white.withValues(alpha: 0.13), Colors.white.withValues(alpha: 0.04), Colors.white.withValues(alpha: 0.10)],
         ).createShader(Offset.zero & size),
     );
     if (completeColor != null) {
@@ -697,15 +788,20 @@ class TubePreview extends StatelessWidget {
     return SizedBox(
       width: width,
       height: h,
-      child: Stack(clipBehavior: Clip.none, children: [
-        Positioned.fill(child: CustomPaint(painter: _TubePainter(selected: false, completeColor: null, invalid: false, skin: skin))),
-        for (var k = 0; k < 3; k++)
-          Positioned(
-            left: (width - ball) / 2,
-            top: h - width * 0.13 - ball - k * (ball + width * 0.06),
-            child: NeonBall(color: Neon.balls[(k * 3 + 1) % Neon.balls.length], size: ball, skin: 'ball_neon'),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: CustomPaint(painter: _TubePainter(selected: false, completeColor: null, invalid: false, skin: skin)),
           ),
-      ]),
+          for (var k = 0; k < 3; k++)
+            Positioned(
+              left: (width - ball) / 2,
+              top: h - width * 0.13 - ball - k * (ball + width * 0.06),
+              child: NeonBall(color: Neon.balls[(k * 3 + 1) % Neon.balls.length], size: ball, skin: 'ball_neon'),
+            ),
+        ],
+      ),
     );
   }
 }

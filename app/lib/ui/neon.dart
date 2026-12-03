@@ -496,10 +496,14 @@ class NeonBall extends StatelessWidget {
   final String? skin;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: size,
-    height: size,
-    child: CustomPaint(painter: _BallPainter(color, glow, skin ?? Cosmetics.ball.value)),
+  // RepaintBoundary: the ball (with its blurred glow) is drawn once and reused while it moves,
+  // instead of being repainted every animation frame.
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _BallPainter(color, glow, skin ?? Cosmetics.ball.value)),
+    ),
   );
 }
 
