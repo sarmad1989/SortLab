@@ -150,7 +150,10 @@ class _ConnectionBadge extends StatelessWidget {
     };
     return Padding(
       padding: const EdgeInsets.only(right: 12),
-      child: Tooltip(message: tip, child: Icon(icon, color: color)),
+      child: Tooltip(
+        message: tip,
+        child: Icon(icon, color: color),
+      ),
     );
   }
 }
@@ -162,17 +165,22 @@ class _Searching extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const CircularProgressIndicator(),
-          const SizedBox(height: 24),
-          Text('Finding ${state.matchType == MatchType.oneVsOne ? 'an opponent' : '3 opponents'}…',
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Text('Matching players of similar skill'),
-          const SizedBox(height: 24),
-          OutlinedButton(onPressed: onCancel, child: const Text('Cancel')),
-        ]),
-      );
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const CircularProgressIndicator(),
+        const SizedBox(height: 24),
+        Text(
+          'Finding ${state.matchType == MatchType.oneVsOne ? 'an opponent' : '3 opponents'}…',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        const Text('Matching players of similar skill'),
+        const SizedBox(height: 24),
+        OutlinedButton(onPressed: onCancel, child: const Text('Cancel')),
+      ],
+    ),
+  );
 }
 
 class _Room extends StatelessWidget {
@@ -190,60 +198,67 @@ class _Room extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.all(20),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (code != null) ...[
-          Text('Room code', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          SelectableText(code, textAlign: TextAlign.center, style: theme.textTheme.displaySmall?.copyWith(letterSpacing: 8, fontWeight: FontWeight.bold)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (code != null) ...[
+            Text('Room code', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            SelectableText(
+              code,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.displaySmall?.copyWith(letterSpacing: 8, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.copy),
+                  label: const Text('Copy'),
+                  onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.share),
+                  label: const Text('Invite'),
+                  onPressed: () => SharePlus.instance.share(
+                    ShareParams(text: '🧪 Race me in Sort Lab! Open Multiplayer → Join and enter room code $code'),
+                  ),
+                ),
+              ],
+            ),
+          ] else
+            Text('Opponents found! Connecting…', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 16),
+          if (state.isPrivate) ...[
+            OutlinedButton.icon(
+              icon: const Icon(Icons.person_add),
+              label: const Text('Invite friends'),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                builder: (_) => InviteFriendsSheet(matchId: state.matchId!),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Text('Players ${state.players.length}/${state.maxPlayers}', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            TextButton.icon(
-              icon: const Icon(Icons.copy),
-              label: const Text('Copy'),
-              onPressed: () => Clipboard.setData(ClipboardData(text: code)),
+          for (final p in state.players)
+            ListTile(
+              leading: CircleAvatar(child: Text('${p.position}')),
+              title: Text(p.displayName + (p.playerId == myId ? ' (you)' : '')),
+              subtitle: Text(p.playerId == state.hostPlayerId && state.isPrivate ? 'Host' : ''),
+              trailing: Icon(p.connected ? Icons.check_circle : Icons.hourglass_empty, color: p.connected ? Colors.green : null),
             ),
-            TextButton.icon(
-              icon: const Icon(Icons.share),
-              label: const Text('Invite'),
-              onPressed: () => SharePlus.instance.share(ShareParams(
-                text: '🧪 Race me in Sort Lab! Open Multiplayer → Join and enter room code $code',
-              )),
-            ),
-          ]),
-        ] else
-          Text('Opponents found! Connecting…', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 16),
-        if (state.isPrivate) ...[
-          OutlinedButton.icon(
-            icon: const Icon(Icons.person_add),
-            label: const Text('Invite friends'),
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              builder: (_) => InviteFriendsSheet(matchId: state.matchId!),
-            ),
-          ),
-          const SizedBox(height: 8),
+          const Spacer(),
+          if (state.players.length < state.maxPlayers)
+            const Text('The match starts automatically when the room is full.', textAlign: TextAlign.center),
+          if (isHost && state.maxPlayers > 2) ...[
+            const SizedBox(height: 12),
+            FilledButton(onPressed: connected >= 2 ? onStart : null, child: Text('Start now with $connected players')),
+          ],
         ],
-        Text('Players ${state.players.length}/${state.maxPlayers}', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        for (final p in state.players)
-          ListTile(
-            leading: CircleAvatar(child: Text('${p.position}')),
-            title: Text(p.displayName + (p.playerId == myId ? ' (you)' : '')),
-            subtitle: Text(p.playerId == state.hostPlayerId && state.isPrivate ? 'Host' : ''),
-            trailing: Icon(p.connected ? Icons.check_circle : Icons.hourglass_empty, color: p.connected ? Colors.green : null),
-          ),
-        const Spacer(),
-        if (state.players.length < state.maxPlayers)
-          const Text('The match starts automatically when the room is full.', textAlign: TextAlign.center),
-        if (isHost && state.maxPlayers > 2) ...[
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: connected >= 2 ? onStart : null,
-            child: Text('Start now with $connected players'),
-          ),
-        ],
-      ]),
+      ),
     );
   }
 }
@@ -269,24 +284,30 @@ class _CountdownState extends State<_Countdown> {
       GameFx.instance.play(secs == 0 ? Sfx.go : Sfx.tick);
     }
     return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('GET READY', style: TextStyle(color: Neon.textDim, letterSpacing: 4, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 16),
-        TweenAnimationBuilder<double>(
-          key: ValueKey(secs),
-          tween: Tween(begin: 1.8, end: 1),
-          duration: const Duration(milliseconds: 420),
-          curve: Curves.easeOutBack,
-          builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-          child: GradientText(
-            secs == 0 ? 'GO!' : '$secs',
-            gradient: secs == 0 ? Neon.goldGradient : Neon.titleGradient,
-            style: const TextStyle(fontSize: 120, fontWeight: FontWeight.w900, height: 1),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'GET READY',
+            style: TextStyle(color: Neon.textDim, letterSpacing: 4, fontWeight: FontWeight.w800),
           ),
-        ),
-        const SizedBox(height: 16),
-        const Text('Everyone gets the same puzzle', style: TextStyle(color: Neon.textDim)),
-      ]),
+          const SizedBox(height: 16),
+          TweenAnimationBuilder<double>(
+            key: ValueKey(secs),
+            tween: Tween(begin: 1.8, end: 1),
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutBack,
+            builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+            child: GradientText(
+              secs == 0 ? 'GO!' : '$secs',
+              gradient: secs == 0 ? Neon.goldGradient : Neon.titleGradient,
+              style: const TextStyle(fontSize: 120, fontWeight: FontWeight.w900, height: 1),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text('Everyone gets the same puzzle', style: TextStyle(color: Neon.textDim)),
+        ],
+      ),
     );
   }
 }
@@ -310,105 +331,124 @@ class _Race extends StatelessWidget {
 
     final opponents = state.players.where((p) => p.playerId != myId).toList();
 
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          StatPill(
-            icon: Icons.timer_rounded,
-            value: '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}',
-            color: secs <= 10 ? const Color(0xFFFF4D6D) : null,
-          ),
-          StatPill(icon: Icons.swap_vert_rounded, value: '${state.moves}', color: Neon.lime),
-          StatPill(icon: Icons.bolt_rounded, value: '${state.progress}%', color: Neon.amber),
-        ]),
-      ),
-      // Live opponents: mini fogged boards (fill levels + completed tubes) side by side.
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-        child: Row(children: [
-          for (final (index, p) in opponents.indexed) ...[
-            if (index > 0) const SizedBox(width: 8),
-            Expanded(
-              child: _OpponentCard(
-                player: p,
-                color: Neon.balls[(index + 1) % Neon.balls.length],
-                capacity: board?.capacity ?? 4,
-                height: opponents.length == 1 ? 96 : 70,
-                emote: state.emotes.where((e) => e.playerId == p.playerId).lastOrNull?.emote,
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              StatPill(
+                icon: Icons.timer_rounded,
+                value: '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}',
+                color: secs <= 10 ? const Color(0xFFFF4D6D) : null,
               ),
-            ),
-          ],
-        ]),
-      ),
-      Expanded(
-        child: Stack(children: [
-          if (board != null)
-            Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: BoardView(board: board, onMove: onMove, enabled: !state.finished && secs > 0, introKey: state.matchId),
-              ),
-            ),
-          if (state.finished)
-            Positioned.fill(
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 600),
-                curve: Curves.easeOut,
-                builder: (context, v, child) => Opacity(opacity: v, child: child),
-                child: Center(
-                  child: GlassCard(
-                    glow: Neon.lime,
-                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Text('🏁', style: TextStyle(fontSize: 56)),
-                      GradientText('Solved!', style: theme.textTheme.headlineMedium),
-                      const SizedBox(height: 6),
-                      const Text('Waiting for the others…', style: TextStyle(color: Neon.textDim)),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          // Emotes and quick-chat float up across the board.
-          for (final e in state.emotes)
-            _FlyingEmote(
-              key: ValueKey('${e.playerId}-${e.at.microsecondsSinceEpoch}'),
-              text: e.emote,
-              mine: e.playerId == myId,
-              name: state.players.where((p) => p.playerId == e.playerId).firstOrNull?.displayName ?? '',
-            ),
-        ]),
-      ),
-      // Quick chat: emoji reactions + friendly phrases (no free text).
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: GlassCard(
-          radius: 999,
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: SizedBox(
-            height: 44,
-            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 6), children: [
-              for (final e in _emotes)
-                IconButton(onPressed: () => onEmote(e), icon: Text(e, style: const TextStyle(fontSize: 22))),
-              for (final p in _phrases)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-                  child: ActionChip(
-                    label: Text(p, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                    onPressed: () => onEmote(p),
-                    backgroundColor: Neon.violet.withValues(alpha: 0.25),
-                    side: const BorderSide(color: Neon.glassBorder),
-                    shape: const StadiumBorder(),
-                    padding: EdgeInsets.zero,
-                  ),
-                ),
-            ]),
+              StatPill(icon: Icons.swap_vert_rounded, value: '${state.moves}', color: Neon.lime),
+              StatPill(icon: Icons.bolt_rounded, value: '${state.progress}%', color: Neon.amber),
+            ],
           ),
         ),
-      ),
-    ]);
+        // Live opponents: mini fogged boards (fill levels + completed tubes) side by side.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: Row(
+            children: [
+              for (final (index, p) in opponents.indexed) ...[
+                if (index > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _OpponentCard(
+                    player: p,
+                    color: Neon.balls[(index + 1) % Neon.balls.length],
+                    capacity: board?.capacity ?? 4,
+                    height: opponents.length == 1 ? 96 : 70,
+                    emote: state.emotes.where((e) => e.playerId == p.playerId).lastOrNull?.emote,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: Stack(
+            children: [
+              if (board != null)
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: BoardView(board: board, onMove: onMove, enabled: !state.finished && secs > 0, introKey: state.matchId),
+                  ),
+                ),
+              if (state.finished)
+                Positioned.fill(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 600),
+                    curve: Curves.easeOut,
+                    builder: (context, v, child) => Opacity(opacity: v, child: child),
+                    child: Center(
+                      child: GlassCard(
+                        glow: Neon.lime,
+                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('🏁', style: TextStyle(fontSize: 56)),
+                            GradientText('Solved!', style: theme.textTheme.headlineMedium),
+                            const SizedBox(height: 6),
+                            const Text('Waiting for the others…', style: TextStyle(color: Neon.textDim)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              // Emotes and quick-chat float up across the board.
+              for (final e in state.emotes)
+                _FlyingEmote(
+                  key: ValueKey('${e.playerId}-${e.at.microsecondsSinceEpoch}'),
+                  text: e.emote,
+                  mine: e.playerId == myId,
+                  name: state.players.where((p) => p.playerId == e.playerId).firstOrNull?.displayName ?? '',
+                ),
+            ],
+          ),
+        ),
+        // Quick chat: emoji reactions + friendly phrases (no free text).
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: GlassCard(
+            radius: 999,
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                children: [
+                  for (final e in _emotes)
+                    IconButton(
+                      onPressed: () => onEmote(e),
+                      icon: Text(e, style: const TextStyle(fontSize: 22)),
+                    ),
+                  for (final p in _phrases)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+                      child: ActionChip(
+                        label: Text(p, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                        onPressed: () => onEmote(p),
+                        backgroundColor: Neon.violet.withValues(alpha: 0.25),
+                        side: const BorderSide(color: Neon.glassBorder),
+                        shape: const StadiumBorder(),
+                        padding: EdgeInsets.zero,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -434,21 +474,30 @@ class _FlyingEmote extends StatelessWidget {
               child: Transform.scale(scale: 0.4 + 0.7 * Curves.elasticOut.transform((t * 2.2).clamp(0, 1)), child: child),
             ),
           ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (!mine && name.isNotEmpty)
-              Text(name, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Neon.textDim)),
-            isEmoji
-                ? Text(text, style: const TextStyle(fontSize: 56))
-                : Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    decoration: BoxDecoration(
-                      gradient: mine ? Neon.secondaryGradient : Neon.primaryGradient,
-                      borderRadius: BorderRadius.circular(22),
-                      boxShadow: [BoxShadow(color: (mine ? Neon.cyan : Neon.pink).withValues(alpha: 0.5), blurRadius: 18)],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!mine && name.isNotEmpty)
+                Text(
+                  name,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Neon.textDim),
+                ),
+              isEmoji
+                  ? Text(text, style: const TextStyle(fontSize: 56))
+                  : Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        gradient: mine ? Neon.secondaryGradient : Neon.primaryGradient,
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [BoxShadow(color: (mine ? Neon.cyan : Neon.pink).withValues(alpha: 0.5), blurRadius: 18)],
+                      ),
+                      child: Text(
+                        text,
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.white),
+                      ),
                     ),
-                    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Colors.white)),
-                  ),
-          ]),
+            ],
+          ),
         ),
       ),
     );
@@ -469,36 +518,49 @@ class _OpponentCard extends StatelessWidget {
     final p = player;
     final finished = p.status == 'finished';
     final status = switch (p.status) {
-      'finished' => '🏁 #${p.place}',
+      'finished' => p.place == null ? '🏁' : '🏁 ${_ordinal(p.place!)}',
       'forfeited' => 'left',
       _ => p.connected ? '${p.progress}%' : 'offline',
     };
     return GlassCard(
       glow: finished ? Neon.lime : null,
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(
-            child: Text(p.displayName,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: p.connected ? Colors.white : Neon.textDim)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  p.displayName,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: p.connected ? Colors.white : Neon.textDim),
+                ),
+              ),
+              if (emote != null) Text('$emote ', style: const TextStyle(fontSize: 15)),
+              Text(
+                status,
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: finished ? Neon.lime : color),
+              ),
+            ],
           ),
-          if (emote != null) Text('$emote ', style: const TextStyle(fontSize: 15)),
-          Text(status, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: finished ? Neon.lime : color)),
-        ]),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: height,
-          child: p.fog == null
-              ? const SizedBox.shrink()
-              : Stack(fit: StackFit.expand, children: [
-                  MiniBoard(fog: p.fog!, capacity: capacity, finished: finished),
-                  if (finished) const Center(child: Text('🏁', style: TextStyle(fontSize: 30))),
-                ]),
-        ),
-        const SizedBox(height: 6),
-        _NeonBar(value: p.progress / 100, color: color),
-      ]),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: height,
+            child: p.fog == null
+                ? const SizedBox.shrink()
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MiniBoard(fog: p.fog!, capacity: capacity, finished: finished),
+                      if (finished) const Center(child: Text('🏁', style: TextStyle(fontSize: 30))),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 6),
+          _NeonBar(value: p.progress / 100, color: color),
+        ],
+      ),
     );
   }
 }
@@ -511,27 +573,27 @@ class _NeonBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 10,
-        decoration: BoxDecoration(color: Neon.glass, borderRadius: BorderRadius.circular(99)),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: value.clamp(0, 1)),
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeOutCubic,
-            builder: (context, v, _) => FractionallySizedBox(
-              widthFactor: v,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(99),
-                  gradient: LinearGradient(colors: [color.withValues(alpha: 0.7), color]),
-                  boxShadow: [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 10)],
-                ),
-              ),
+    height: 10,
+    decoration: BoxDecoration(color: Neon.glass, borderRadius: BorderRadius.circular(99)),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: value.clamp(0, 1)),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, _) => FractionallySizedBox(
+          widthFactor: v,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(99),
+              gradient: LinearGradient(colors: [color.withValues(alpha: 0.7), color]),
+              boxShadow: [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 10)],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _Results extends ConsumerStatefulWidget {
@@ -574,12 +636,16 @@ class _ResultsState extends ConsumerState<_Results> {
       ref.invalidate(profileProvider);
       messenger.showSnackBar(SnackBar(content: Text('+${r['coins']} bonus coins!')));
     } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(switch (e.code) {
-        'already_claimed' => 'Bonus already claimed.',
-        'daily_cap_reached' => 'Daily bonus limit reached. Come back tomorrow!',
-        'claim_expired' => 'This bonus has expired.',
-        _ => e.friendly,
-      })));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(switch (e.code) {
+            'already_claimed' => 'Bonus already claimed.',
+            'daily_cap_reached' => 'Daily bonus limit reached. Come back tomorrow!',
+            'claim_expired' => 'This bonus has expired.',
+            _ => e.friendly,
+          }),
+        ),
+      );
       if (e.code == 'already_claimed') setState(() => _claimed = true);
     } finally {
       if (mounted) setState(() => _claiming = false);
@@ -594,89 +660,131 @@ class _ResultsState extends ConsumerState<_Results> {
     final theme = Theme.of(context);
     final result = state.result!;
     final me = result.results.where((r) => r.playerId == myId).firstOrNull;
-    final headline = result.isDraw && me?.rank == 1
+    final won = result.winnerPlayerId == myId;
+    final draw = result.isDraw && me?.rank == 1;
+    final headline = draw
         ? 'Draw!'
-        : result.winnerPlayerId == myId
-            ? 'You win! 🏆'
-            : me == null
-                ? 'Match over'
-                : 'You placed #${me.rank}';
+        : won
+        ? 'You win!'
+        : me == null
+        ? 'Match over'
+        : result.results.length == 2
+        ? 'You lose'
+        : 'You placed ${_ordinal(me.rank)}';
+    // Always say the place too, so 1 vs 1 shows "1st place" / "2nd place".
+    final placeLine = me == null || draw ? null : '${_medal(me.rank)} ${_ordinal(me.rank)} place';
 
     return Padding(
       padding: const EdgeInsets.all(20),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 900),
-          curve: Curves.elasticOut,
-          builder: (context, v, child) => Transform.scale(scale: v, child: child),
-          child: Text(result.winnerPlayerId == myId ? '🏆' : (me?.rank == 2 ? '🥈' : '🎯'), textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 72)),
-        ),
-        GradientText(headline.replaceAll(' 🏆', ''),
-            textAlign: TextAlign.center,
-            gradient: result.winnerPlayerId == myId ? Neon.goldGradient : Neon.titleGradient,
-            style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 16),
-        Expanded(
-          child: ListView(children: [
-            for (final r in result.results)
-              Card(
-                color: r.playerId == myId ? theme.colorScheme.primaryContainer : null,
-                child: ListTile(
-                  leading: CircleAvatar(child: Text('#${r.rank}')),
-                  title: Text(r.displayName),
-                  subtitle: Text(switch (r.status) {
-                    'finished' => '${formatMs(r.timeMs ?? 0)} · ${r.moves} moves',
-                    'forfeited' => 'Left the match · ${r.progress}%',
-                    _ => 'Did not finish · ${r.progress}% · ${r.moves} moves',
-                  }),
-                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    if (r.coins > 0) Text('+${r.coins} 🪙'),
-                    if (r.ratingDelta != 0)
-                      Text('${r.ratingDelta > 0 ? '+' : ''}${r.ratingDelta}',
-                          style: TextStyle(color: r.ratingDelta > 0 ? Colors.green : Colors.red)),
-                  ]),
-                ),
-              ),
-          ]),
-        ),
-        if (state.reward != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text('Balance ${_balance ?? state.reward!.coinBalance} 🪙   '),
-              LeagueChip(league: Leagues.forRating(state.reward!.rating), rating: state.reward!.rating),
-            ]),
-          ),
-        if (AdService.enabled && me != null && me.status != 'forfeited' && !_claimed) ...[
-          FilledButton.tonalIcon(
-            icon: const Icon(Icons.ondemand_video),
-            label: Text(me.coins > 0 ? 'Watch ad: double your ${me.coins} coins' : 'Watch ad: +10 coins'),
-            onPressed: _claiming ? null : _doubleCoins,
-          ),
-          const SizedBox(height: 8),
-        ],
-        Row(children: [
-          Expanded(
-            child: GlowButton(
-              label: 'Rematch',
-              icon: Icons.replay_rounded,
-              height: 50,
-              gradient: Neon.secondaryGradient,
-              onPressed: state.busy ? null : () => ref.read(battleProvider.notifier).rematch(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 900),
+            curve: Curves.elasticOut,
+            builder: (context, v, child) => Transform.scale(scale: v, child: child),
+            child: Text(
+              won ? '🏆' : (draw ? '🤝' : (me?.rank == 2 ? '🥈' : '🎯')),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 72),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(child: OutlinedButton(onPressed: onDone, child: const Text('Done'))),
-        ]),
-        if (result.results.any((r) => r.playerId != myId && r.displayName != 'Deleted player'))
-          TextButton.icon(
-            icon: const Icon(Icons.flag_outlined, size: 18),
-            label: const Text('Report a player'),
-            onPressed: () => _pickAndReport(context, result),
+          GradientText(
+            headline,
+            textAlign: TextAlign.center,
+            gradient: won ? Neon.goldGradient : Neon.titleGradient,
+            style: theme.textTheme.headlineMedium,
           ),
-      ]),
+          if (placeLine != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                placeLine,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: won ? Neon.amber : Neon.textDim),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final r in result.results)
+                  Card(
+                    color: r.playerId == myId ? theme.colorScheme.primaryContainer : null,
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        child: r.rank <= 3 ? Text(_medal(r.rank), style: const TextStyle(fontSize: 22)) : Text('#${r.rank}'),
+                      ),
+                      title: Text(r.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                        '${_ordinal(r.rank)}${r.playerId == result.winnerPlayerId ? ' · Winner' : ''} · ${switch (r.status) {
+                          'finished' => '${formatMs(r.timeMs ?? 0)} · ${r.moves} moves',
+                          'forfeited' => 'Left the match · ${r.progress}%',
+                          _ => 'Did not finish · ${r.progress}%',
+                        }}',
+                      ),
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (r.coins > 0) Text('+${r.coins} 🪙'),
+                          if (r.ratingDelta != 0)
+                            Text(
+                              '${r.ratingDelta > 0 ? '+' : ''}${r.ratingDelta}',
+                              style: TextStyle(color: r.ratingDelta > 0 ? Colors.green : Colors.red),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (state.reward != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text('Balance ${_balance ?? state.reward!.coinBalance} 🪙   '),
+                  LeagueChip(league: Leagues.forRating(state.reward!.rating), rating: state.reward!.rating),
+                ],
+              ),
+            ),
+          if (AdService.enabled && me != null && me.status != 'forfeited' && !_claimed) ...[
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.ondemand_video),
+              label: Text(me.coins > 0 ? 'Watch ad: double your ${me.coins} coins' : 'Watch ad: +10 coins'),
+              onPressed: _claiming ? null : _doubleCoins,
+            ),
+            const SizedBox(height: 8),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: GlowButton(
+                  label: 'Rematch',
+                  icon: Icons.replay_rounded,
+                  height: 50,
+                  gradient: Neon.secondaryGradient,
+                  onPressed: state.busy ? null : () => ref.read(battleProvider.notifier).rematch(),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(onPressed: onDone, child: const Text('Done')),
+              ),
+            ],
+          ),
+          if (result.results.any((r) => r.playerId != myId && r.displayName != 'Deleted player'))
+            TextButton.icon(
+              icon: const Icon(Icons.flag_outlined, size: 18),
+              label: const Text('Report a player'),
+              onPressed: () => _pickAndReport(context, result),
+            ),
+        ],
+      ),
     );
   }
 
@@ -687,10 +795,14 @@ class _ResultsState extends ConsumerState<_Results> {
         : await showModalBottomSheet<ResultEntry>(
             context: context,
             builder: (c) => SafeArea(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const ListTile(title: Text('Who do you want to report?')),
-                for (final r in others) ListTile(leading: const Icon(Icons.person_outline), title: Text(r.displayName), onTap: () => Navigator.pop(c, r)),
-              ]),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ListTile(title: Text('Who do you want to report?')),
+                  for (final r in others)
+                    ListTile(leading: const Icon(Icons.person_outline), title: Text(r.displayName), onTap: () => Navigator.pop(c, r)),
+                ],
+              ),
             ),
           );
     if (picked == null || !context.mounted) return;
@@ -705,12 +817,36 @@ class _Cancelled extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.cancel_outlined, size: 56),
-          const SizedBox(height: 12),
-          Text(message ?? 'The match was cancelled.', textAlign: TextAlign.center),
-          const SizedBox(height: 24),
-          FilledButton(onPressed: onDone, child: const Text('Back')),
-        ]),
-      );
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.cancel_outlined, size: 56),
+        const SizedBox(height: 12),
+        Text(message ?? 'The match was cancelled.', textAlign: TextAlign.center),
+        const SizedBox(height: 24),
+        FilledButton(onPressed: onDone, child: const Text('Back')),
+      ],
+    ),
+  );
 }
+
+/// 1 → "1st", 2 → "2nd", 3 → "3rd", 11 → "11th"…
+String _ordinal(int n) {
+  final teen = n % 100 >= 11 && n % 100 <= 13;
+  final suffix = teen
+      ? 'th'
+      : switch (n % 10) {
+          1 => 'st',
+          2 => 'nd',
+          3 => 'rd',
+          _ => 'th',
+        };
+  return '$n$suffix';
+}
+
+String _medal(int rank) => switch (rank) {
+  1 => '🥇',
+  2 => '🥈',
+  3 => '🥉',
+  _ => '🎯',
+};

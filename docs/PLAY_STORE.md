@@ -66,38 +66,46 @@ Play Console → **Create app**
 
 ## 3. Store listing (Grow → Store presence → Main store listing)
 
-**App name** (30): `Sort Lab`
+**App name** (30): `Sort Lab` — option: `Sort Lab: Play with Friends` (27)
 
 **Short description** (80):
 ```
-Sort the coloured balls, then race friends online in 1v1 and 4-player battles.
+Race your friends in live ball-sort battles. Sort colors faster to win!
 ```
 
 **Full description:**
 ```
-Sort Lab is a relaxing ball-sort puzzle with a competitive twist.
-
-🧪 SOLVE
-Tap a tube to pick up the top ball, tap another to drop it. A ball can only go on an empty tube or on a ball of the same colour. Fill every tube with a single colour to win. 120 hand-checked levels, every one guaranteed solvable, with undo and hints.
-
-⚔️ RACE ONLINE
-• 1 vs 1 and 4-player battles against players worldwide
-• Everyone gets exactly the same puzzle – the fastest correct solve wins
-• Live progress bars show how close your opponents are
-• Matched with players of similar skill, in your region first
-• Fair play: every move is checked by our server
+Challenge your friends in Sort Lab – the ball-sort puzzle you play against each other, live!
 
 👥 PLAY WITH FRIENDS
 • Add friends with a short friend code
 • Create a private room and invite friends straight into it
-• Friends leaderboard
+• Race 1 vs 1 or with up to 4 players on the very same puzzle
+• Watch your opponent's board fill up live as you play
+• Quick chat and instant rematch
+• Friends leaderboard: see who is the real sorting champion
+
+⚔️ RACE ONLINE
+• 1 vs 1 and 4-player battles against players worldwide
+• Everyone gets exactly the same puzzle – the fastest correct solve wins
+• Matched with players of similar skill, in your region first
+• Climb the leagues and earn coins with every win
+• Fair play: every move is checked by our server
+
+🧪 SOLVE AT YOUR OWN PACE
+Tap a tube to pick up the top ball, tap another to drop it. A ball can only go on an empty tube or on a ball of the same color. Fill every tube with a single color to win. 120 levels, every one guaranteed solvable, with undo and hints – works offline too.
+
+🎁 EVERY DAY
+• Daily gift and daily missions
+• 22 achievements and player levels
+• Shop: new ball, tube and background styles
 
 🏆 TOURNAMENTS
 • Daily Challenge and Weekly Cup on one shared puzzle
 • Best time wins coins
 • Global and friends rankings
 
-No sign-up needed – start playing instantly as a guest. Link a Google account later to keep your progress on a new phone. No ads.
+No sign-up needed – start playing instantly as a guest.
 ```
 
 **Graphics:**

@@ -29,62 +29,78 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Levels')),
-      body: CustomScrollView(slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: GlassCard(
-              child: Row(children: [
-                const Icon(Icons.auto_awesome_rounded, color: Neon.amber),
-                const SizedBox(width: 10),
-                Expanded(child: Text('$done of ${Levels.count} solved', style: const TextStyle(fontWeight: FontWeight.w700))),
-                GlowButton(
-                  label: 'Continue',
-                  height: 42,
-                  icon: Icons.play_arrow_rounded,
-                  onPressed: () => open(unlocked.clamp(1, Levels.count)),
-                ),
-              ]),
-            ),
-          ),
-        ),
-        for (var tier = 0; tier < _tiers.length; tier++) ...[
+      body: CustomScrollView(
+        slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
-              child: Row(children: [
-                Text(_tiers[tier], style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(width: 8),
-                for (var d = 0; d <= tier; d++)
-                  Container(
-                    width: 7,
-                    height: 7,
-                    margin: const EdgeInsets.only(right: 3),
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: Neon.balls[d % Neon.balls.length]),
-                  ),
-              ]),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: GlassCard(
+                child: Row(
+                  children: [
+                    const Icon(Icons.auto_awesome_rounded, color: Neon.amber),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text('$done of ${Levels.count} solved', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    const SizedBox(width: 8),
+                    // Flexible: on narrow phones / large fonts the button shrinks its label instead of overflowing.
+                    Flexible(
+                      child: GlowButton(
+                        label: 'Continue',
+                        height: 42,
+                        icon: Icons.play_arrow_rounded,
+                        onPressed: () => open(unlocked.clamp(1, Levels.count)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 72, mainAxisSpacing: 12, crossAxisSpacing: 12),
-              itemCount: 20,
-              itemBuilder: (context, i) {
-                final level = tier * 20 + i + 1;
-                return _LevelTile(
-                  level: level,
-                  open: level <= unlocked,
-                  solved: storage.record(level) != null,
-                  current: level == unlocked,
-                  onTap: () => open(level),
-                );
-              },
+          for (var tier = 0; tier < _tiers.length; tier++) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                child: Row(
+                  children: [
+                    Text(_tiers[tier], style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(width: 8),
+                    for (var d = 0; d <= tier; d++)
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.only(right: 3),
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: Neon.balls[d % Neon.balls.length]),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverGrid.builder(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 72,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                ),
+                itemCount: 20,
+                itemBuilder: (context, i) {
+                  final level = tier * 20 + i + 1;
+                  return _LevelTile(
+                    level: level,
+                    open: level <= unlocked,
+                    solved: storage.record(level) != null,
+                    current: level == unlocked,
+                    onTap: () => open(level),
+                  );
+                },
+              ),
+            ),
+          ],
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-      ]),
+      ),
     );
   }
 }
@@ -113,10 +129,16 @@ class _LevelTile extends StatelessWidget {
         decoration: decoration,
         child: Center(
           child: open
-              ? Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('$level', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: solved ? Colors.white : Colors.white)),
-                  if (solved) const Icon(Icons.check_rounded, size: 14, color: Colors.white),
-                ])
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$level',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: solved ? Colors.white : Colors.white),
+                    ),
+                    if (solved) const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                  ],
+                )
               : Icon(Icons.lock_rounded, size: 18, color: Colors.white.withValues(alpha: 0.3)),
         ),
       ),

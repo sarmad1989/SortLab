@@ -88,10 +88,10 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
     final newBest = prev == null || timeMs < prev.bestTimeMs;
     await ref.read(localStorageProvider).saveCompletion(widget.level, moves: moves, timeMs: timeMs);
     // Counts towards daily missions and level achievements (fire and forget; works offline too).
-    ref.read(apiProvider).post('/me/levels/${widget.level}/solved', {'moves': moves, 'timeMs': timeMs}).then(
-          (_) => ref.invalidate(summaryProvider),
-          onError: (_) {},
-        );
+    ref
+        .read(apiProvider)
+        .post('/me/levels/${widget.level}/solved', {'moves': moves, 'timeMs': timeMs})
+        .then((_) => ref.invalidate(summaryProvider), onError: (_) {});
     // Let the ball land and the confetti fall before the card appears.
     await Future<void>.delayed(const Duration(milliseconds: 1300));
     if (!mounted) return;
@@ -111,10 +111,13 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
         moves: moves,
         newBest: newBest,
         hasNext: widget.level < Levels.count,
-        onShare: () => SharePlus.instance.share(ShareParams(
-          text: '🏆 You\'ve been challenged!\nI solved Sort Lab level ${widget.level} in ${formatMs(timeMs)} '
-              'with $moves moves. Beat my time!',
-        )),
+        onShare: () => SharePlus.instance.share(
+          ShareParams(
+            text:
+                '🏆 You\'ve been challenged!\nI solved Sort Lab level ${widget.level} in ${formatMs(timeMs)} '
+                'with $moves moves. Beat my time!',
+          ),
+        ),
       ),
     );
     if (!mounted) return;
@@ -130,24 +133,39 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Level ${widget.level}')),
       body: SafeArea(
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              StatPill(icon: Icons.timer_rounded, value: formatMs(_watch.elapsedMilliseconds)),
-              StatPill(icon: Icons.swap_vert_rounded, value: '${_history.length}', color: Neon.lime),
-            ]),
-          ),
-          Expanded(child: BoardView(board: _board, onMove: _move, enabled: !_solved, introKey: '${widget.level}-$_restarts')),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              _RoundAction(icon: Icons.lightbulb_rounded, label: 'Hint', color: Neon.amber, onTap: _solved ? null : _hint),
-              _RoundAction(icon: Icons.undo_rounded, label: 'Undo', color: Neon.cyan, onTap: _history.isEmpty || _solved ? null : _undo),
-              _RoundAction(icon: Icons.refresh_rounded, label: 'Restart', color: Neon.pink, onTap: () => setState(_restart)),
-            ]),
-          ),
-        ]),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  StatPill(icon: Icons.timer_rounded, value: formatMs(_watch.elapsedMilliseconds)),
+                  StatPill(icon: Icons.swap_vert_rounded, value: '${_history.length}', color: Neon.lime),
+                ],
+              ),
+            ),
+            Expanded(
+              child: BoardView(board: _board, onMove: _move, enabled: !_solved, introKey: '${widget.level}-$_restarts'),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _RoundAction(icon: Icons.lightbulb_rounded, label: 'Hint', color: Neon.amber, onTap: _solved ? null : _hint),
+                  _RoundAction(
+                    icon: Icons.undo_rounded,
+                    label: 'Undo',
+                    color: Neon.cyan,
+                    onTap: _history.isEmpty || _solved ? null : _undo,
+                  ),
+                  _RoundAction(icon: Icons.refresh_rounded, label: 'Restart', color: Neon.pink, onTap: () => setState(_restart)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -162,21 +180,27 @@ class _RoundAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Opacity(
-        opacity: onTap == null ? 0.4 : 1,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            GlassCard(
-              radius: 999,
-              padding: const EdgeInsets.all(14),
-              glow: onTap == null ? null : color,
-              child: Icon(icon, color: color, size: 26),
-            ),
-            const SizedBox(height: 6),
-            Text(label, style: const TextStyle(fontSize: 12, color: Neon.textDim, fontWeight: FontWeight.w600)),
-          ]),
-        ),
-      );
+    opacity: onTap == null ? 0.4 : 1,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GlassCard(
+            radius: 999,
+            padding: const EdgeInsets.all(14),
+            glow: onTap == null ? null : color,
+            child: Icon(icon, color: color, size: 26),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Neon.textDim, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _WinCard extends StatelessWidget {
@@ -194,52 +218,82 @@ class _WinCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Material(
-            type: MaterialType.transparency,
-            child: GlassCard(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            GlassCard(
               glow: Neon.violet,
               padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('🏆', style: TextStyle(fontSize: 64)),
-                GradientText('Level $level solved!', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
-                if (newBest)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(gradient: Neon.goldGradient, borderRadius: BorderRadius.circular(99)),
-                      child: const Text('NEW BEST', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.2, color: Colors.black)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('🏆', style: TextStyle(fontSize: 64)),
+                  GradientText('Level $level solved!', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
+                  if (newBest)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        decoration: BoxDecoration(gradient: Neon.goldGradient, borderRadius: BorderRadius.circular(99)),
+                        child: const Text(
+                          'NEW BEST',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.2, color: Colors.black),
+                        ),
+                      ),
                     ),
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      StatPill(icon: Icons.timer_rounded, value: formatMs(timeMs)),
+                      const SizedBox(width: 10),
+                      StatPill(icon: Icons.swap_vert_rounded, value: '$moves moves', color: Neon.lime),
+                    ],
                   ),
-                const SizedBox(height: 18),
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  StatPill(icon: Icons.timer_rounded, value: formatMs(timeMs)),
-                  const SizedBox(width: 10),
-                  StatPill(icon: Icons.swap_vert_rounded, value: '$moves moves', color: Neon.lime),
-                ]),
-                const SizedBox(height: 22),
-                if (hasNext) ...[
-                  GlowButton(label: 'Next level', icon: Icons.arrow_forward_rounded, onPressed: () => Navigator.pop(context, true)),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 22),
+                  if (hasNext) ...[
+                    GlowButton(label: 'Next level', icon: Icons.arrow_forward_rounded, onPressed: () => Navigator.pop(context, true)),
+                    const SizedBox(height: 10),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onShare,
+                          icon: const Icon(Icons.share_rounded),
+                          label: const Text('Challenge'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => Navigator.pop(context, false),
+                          icon: const Icon(Icons.grid_view_rounded),
+                          label: const Text('Levels'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
-                Row(children: [
-                  Expanded(
-                    child: OutlinedButton.icon(onPressed: onShare, icon: const Icon(Icons.share_rounded), label: const Text('Challenge')),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => Navigator.pop(context, false),
-                      icon: const Icon(Icons.grid_view_rounded),
-                      label: const Text('Levels'),
-                    ),
-                  ),
-                ]),
-              ]),
+              ),
             ),
-          ),
+            // Close (X): back to the level list, same as "Levels".
+            Positioned(
+              top: 4,
+              right: 4,
+              child: IconButton(
+                tooltip: 'Close',
+                icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                onPressed: () => Navigator.pop(context, false),
+              ),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }

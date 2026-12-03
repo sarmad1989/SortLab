@@ -75,11 +75,17 @@ abstract final class Neon {
       cardTheme: CardThemeData(
         color: glass,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: glassBorder)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: glassBorder),
+        ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: const Color(0xF2171436),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28), side: const BorderSide(color: glassBorder)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: const BorderSide(color: glassBorder),
+        ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: Color(0xF2171436),
@@ -111,18 +117,26 @@ abstract final class Neon {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: glass,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: glassBorder)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: glassBorder)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: cyan, width: 2)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: glassBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: glassBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: cyan, width: 2),
+        ),
       ),
       listTileTheme: const ListTileThemeData(iconColor: textDim),
       dividerTheme: const DividerThemeData(color: glassBorder),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: cyan, linearTrackColor: glass),
       // Every page carries its own aurora, so transitions never show the previous page through it.
-      pageTransitionsTheme: const PageTransitionsTheme(builders: {
-        TargetPlatform.android: AuroraPageTransitionsBuilder(),
-        TargetPlatform.iOS: AuroraPageTransitionsBuilder(),
-      }),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {TargetPlatform.android: AuroraPageTransitionsBuilder(), TargetPlatform.iOS: AuroraPageTransitionsBuilder()},
+      ),
     );
   }
 }
@@ -132,9 +146,13 @@ class AuroraPageTransitionsBuilder extends PageTransitionsBuilder {
   static const _inner = ZoomPageTransitionsBuilder();
 
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
-          Animation<double> secondaryAnimation, Widget child) =>
-      _inner.buildTransitions(route, context, animation, secondaryAnimation, AuroraBackground(child: child));
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _inner.buildTransitions(route, context, animation, secondaryAnimation, AuroraBackground(child: child));
 }
 
 /// Animated aurora background: dark gradient with slowly drifting coloured glows and faint stars.
@@ -156,12 +174,14 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
   }
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
-        Positioned.fill(
-          child: RepaintBoundary(child: CustomPaint(painter: _AuroraPainter(_c, Cosmetics.background))),
-        ),
-        widget.child,
-      ]);
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: RepaintBoundary(child: CustomPaint(painter: _AuroraPainter(_c, Cosmetics.background))),
+      ),
+      widget.child,
+    ],
+  );
 }
 
 /// Background themes from the shop: base gradient, three drifting glows, star density.
@@ -174,9 +194,24 @@ class _BgTheme {
 
   static const themes = {
     'bg_aurora': _BgTheme([Neon.bgTop, Neon.bgMid, Neon.bgBottom], [Color(0xFF7C3AED), Color(0xFF06B6D4), Color(0xFFEC4899)], 40, 0.42),
-    'bg_space': _BgTheme([Color(0xFF03030C), Color(0xFF090920), Color(0xFF04040F)], [Color(0xFF4C1D95), Color(0xFF0E7490), Color(0xFF312E81)], 110, 0.28),
-    'bg_sunset': _BgTheme([Color(0xFF1C0A2E), Color(0xFF45123F), Color(0xFF5A1F24)], [Color(0xFFFF8A3D), Color(0xFFEC4899), Color(0xFFFFC93C)], 25, 0.38),
-    'bg_ocean': _BgTheme([Color(0xFF021320), Color(0xFF052A3A), Color(0xFF081A40)], [Color(0xFF06B6D4), Color(0xFF3B82F6), Color(0xFF14B8A6)], 30, 0.40),
+    'bg_space': _BgTheme(
+      [Color(0xFF03030C), Color(0xFF090920), Color(0xFF04040F)],
+      [Color(0xFF4C1D95), Color(0xFF0E7490), Color(0xFF312E81)],
+      110,
+      0.28,
+    ),
+    'bg_sunset': _BgTheme(
+      [Color(0xFF1C0A2E), Color(0xFF45123F), Color(0xFF5A1F24)],
+      [Color(0xFFFF8A3D), Color(0xFFEC4899), Color(0xFFFFC93C)],
+      25,
+      0.38,
+    ),
+    'bg_ocean': _BgTheme(
+      [Color(0xFF021320), Color(0xFF052A3A), Color(0xFF081A40)],
+      [Color(0xFF06B6D4), Color(0xFF3B82F6), Color(0xFF14B8A6)],
+      30,
+      0.40,
+    ),
   };
   static _BgTheme of(String id) => themes[id] ?? themes['bg_aurora']!;
 }
@@ -196,12 +231,7 @@ class _AuroraPainter extends CustomPainter {
     final rect = Offset.zero & size;
     canvas.drawRect(
       rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: th.base,
-        ).createShader(rect),
+      Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: th.base).createShader(rect),
     );
     final t = anim.value * 2 * math.pi;
     void glow(Color c, double cx, double cy, double r) {
@@ -210,8 +240,13 @@ class _AuroraPainter extends CustomPainter {
       canvas.drawCircle(
         center,
         radius,
-        Paint()..shader = RadialGradient(colors: [c.withValues(alpha: th.glowAlpha), c.withValues(alpha: 0)]).createShader(
-            Rect.fromCircle(center: center, radius: radius)),
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              c.withValues(alpha: th.glowAlpha),
+              c.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
       );
     }
 
@@ -229,8 +264,10 @@ class _AuroraPainter extends CustomPainter {
         center,
         radius,
         Paint()
-          ..shader = RadialGradient(colors: [c.withValues(alpha: 0.13), c.withValues(alpha: 0.05), c.withValues(alpha: 0)], stops: const [0, 0.7, 1])
-              .createShader(Rect.fromCircle(center: center, radius: radius)),
+          ..shader = RadialGradient(
+            colors: [c.withValues(alpha: 0.13), c.withValues(alpha: 0.05), c.withValues(alpha: 0)],
+            stops: const [0, 0.7, 1],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
       );
     }
 
@@ -271,26 +308,26 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: glow == null ? null : [BoxShadow(color: glow!.withValues(alpha: 0.35), blurRadius: 24, spreadRadius: -4)],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-            child: Container(
-              padding: padding,
-              decoration: BoxDecoration(
-                color: Neon.glass,
-                borderRadius: BorderRadius.circular(radius),
-                border: Border.all(color: glow?.withValues(alpha: 0.6) ?? Neon.glassBorder),
-              ),
-              child: child,
-            ),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: glow == null ? null : [BoxShadow(color: glow!.withValues(alpha: 0.35), blurRadius: 24, spreadRadius: -4)],
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: Neon.glass,
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: glow?.withValues(alpha: 0.6) ?? Neon.glassBorder),
           ),
+          child: child,
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Pill button with a gradient fill and a soft neon glow. Press feedback: slight shrink.
@@ -352,50 +389,77 @@ class _GlowButtonState extends State<GlowButton> with SingleTickerProviderStateM
               borderRadius: BorderRadius.circular(widget.height / 2),
               boxShadow: [BoxShadow(color: glowColor.withValues(alpha: 0.5), blurRadius: 22, offset: const Offset(0, 6))],
             ),
-            child: Stack(children: [
-              Center(
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (widget.icon != null) ...[Icon(widget.icon, color: Colors.white), const SizedBox(width: 10)],
-                  Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(widget.label, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
-                    if (widget.subtitle != null)
-                      Text(widget.subtitle!, style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 12, fontWeight: FontWeight.w500)),
-                  ]),
-                ]),
-              ),
-              if (enabled)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(widget.height / 2),
-                      child: AnimatedBuilder(
-                        animation: _shine,
-                        builder: (context, _) {
-                          final t = _shine.value;
-                          if (t > 0.4) return const SizedBox.shrink(); // rest of the cycle: no shine
-                          return Align(
-                            alignment: Alignment(-1.6 + 3.2 * (t / 0.4), 0),
-                            child: Transform.rotate(
-                              angle: 0.4,
-                              child: Container(
-                                width: widget.height * 0.7,
-                                height: widget.height * 2,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(colors: [
-                                    Colors.white.withValues(alpha: 0),
-                                    Colors.white.withValues(alpha: 0.35),
-                                    Colors.white.withValues(alpha: 0),
-                                  ]),
-                                ),
+            child: Stack(
+              children: [
+                // Side padding keeps the label clear of the rounded ends; scaleDown shrinks it instead of
+                // cutting it off on narrow phones or with large system font sizes.
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: widget.height * 0.4),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (widget.icon != null) ...[Icon(widget.icon, color: Colors.white), const SizedBox(width: 10)],
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.label,
+                                maxLines: 1,
+                                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 0.3),
                               ),
-                            ),
-                          );
-                        },
+                              if (widget.subtitle != null)
+                                Text(
+                                  widget.subtitle!,
+                                  maxLines: 1,
+                                  style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 12, fontWeight: FontWeight.w500),
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-            ]),
+                if (enabled)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(widget.height / 2),
+                        child: AnimatedBuilder(
+                          animation: _shine,
+                          builder: (context, _) {
+                            final t = _shine.value;
+                            if (t > 0.4) return const SizedBox.shrink(); // rest of the cycle: no shine
+                            return Align(
+                              alignment: Alignment(-1.6 + 3.2 * (t / 0.4), 0),
+                              child: Transform.rotate(
+                                angle: 0.4,
+                                child: Container(
+                                  width: widget.height * 0.7,
+                                  height: widget.height * 2,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        Colors.white.withValues(alpha: 0),
+                                        Colors.white.withValues(alpha: 0.35),
+                                        Colors.white.withValues(alpha: 0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -413,10 +477,10 @@ class GradientText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback: (r) => gradient.createShader(r),
-        child: Text(text, style: style, textAlign: textAlign),
-      );
+    blendMode: BlendMode.srcIn,
+    shaderCallback: (r) => gradient.createShader(r),
+    child: Text(text, style: style, textAlign: textAlign),
+  );
 }
 
 /// A ball in the player's equipped skin (or [skin] for shop previews):
@@ -433,10 +497,10 @@ class NeonBall extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(painter: _BallPainter(color, glow, skin ?? Cosmetics.ball.value)),
-      );
+    width: size,
+    height: size,
+    child: CustomPaint(painter: _BallPainter(color, glow, skin ?? Cosmetics.ball.value)),
+  );
 }
 
 class _BallPainter extends CustomPainter {
@@ -463,7 +527,12 @@ class _BallPainter extends CustomPainter {
   }
 
   void _halo(Canvas canvas, Offset c, double r, double strength) => canvas.drawCircle(
-      c, r * 0.95, Paint()..color = color.withValues(alpha: strength * glow)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.55 * glow));
+    c,
+    r * 0.95,
+    Paint()
+      ..color = color.withValues(alpha: strength * glow)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.55 * glow),
+  );
 
   void _gem(Canvas canvas, Offset c, double r, {double highlight = 1}) {
     final rect = Rect.fromCircle(center: c, radius: r);
@@ -507,7 +576,13 @@ class _BallPainter extends CustomPainter {
     final oval = Rect.fromCenter(center: Offset.zero, width: r * 0.7, height: r * 0.38);
     canvas.drawOval(
       oval,
-      Paint()..shader = RadialGradient(colors: [Colors.white.withValues(alpha: 0.95 * strength), Colors.white.withValues(alpha: 0)]).createShader(oval),
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.95 * strength),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(oval),
     );
     canvas.restore();
     canvas.drawCircle(c + Offset(r * 0.38, -r * 0.12), r * 0.07, Paint()..color = Colors.white.withValues(alpha: 0.75 * strength));
@@ -557,8 +632,10 @@ class _BallPainter extends CustomPainter {
     // A darker band across the planet.
     canvas.save();
     canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r * 0.86)));
-    canvas.drawRect(Rect.fromCenter(center: c + Offset(0, r * 0.25), width: r * 2, height: r * 0.18),
-        Paint()..color = Color.lerp(color, Colors.black, 0.35)!.withValues(alpha: 0.35));
+    canvas.drawRect(
+      Rect.fromCenter(center: c + Offset(0, r * 0.25), width: r * 2, height: r * 0.18),
+      Paint()..color = Color.lerp(color, Colors.black, 0.35)!.withValues(alpha: 0.35),
+    );
     canvas.restore();
     canvas.save();
     canvas.translate(c.dx, c.dy);
@@ -602,15 +679,25 @@ class StatPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassCard(
-        radius: 999,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 18, color: color ?? Neon.cyan),
-          const SizedBox(width: 6),
-          Text(value, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: color ?? Colors.white,
-              fontFeatures: const [FontFeature.tabularFigures()])),
-        ]),
-      );
+    radius: 999,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: color ?? Neon.cyan),
+        const SizedBox(width: 6),
+        Text(
+          value,
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 16,
+            color: color ?? Colors.white,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Static preview of a background theme (shop).
@@ -629,12 +716,24 @@ class _SwatchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: th.base).createShader(rect));
+    canvas.drawRect(
+      rect,
+      Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: th.base).createShader(rect),
+    );
     void glow(Color c, double x, double y, double r) {
       final center = Offset(x * size.width, y * size.height);
       final radius = r * size.longestSide;
-      canvas.drawCircle(center, radius,
-          Paint()..shader = RadialGradient(colors: [c.withValues(alpha: th.glowAlpha + 0.1), c.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: center, radius: radius)));
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              c.withValues(alpha: th.glowAlpha + 0.1),
+              c.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
+      );
     }
 
     glow(th.glows[0], 0.2, 0.2, 0.6);
