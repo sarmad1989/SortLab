@@ -216,6 +216,7 @@ public static partial class Endpoints
         api.MapAdRewardsApi();
         app.MapAccountApi(api);
         api.MapEngagementApi();
+        app.MapAdminPages();
 
         app.MapGet("/health", (MatchService matches) => Results.Ok(new { status = "ok", liveMatches = matches.LiveMatchCount }));
     }
