@@ -321,6 +321,57 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
   bool _canPick(int i) => widget.board.tube(i).isNotEmpty && !widget.board.isTubeComplete(i);
 
+  /// The tube for a touch: the nearest tube in the row that was touched, so taps between tubes
+  /// or just beside one still count (no dead gaps).
+  int? _tubeAt(Offset p) {
+    final g = _g;
+    if (g == null) return null;
+    int? best;
+    var bestScore = double.infinity;
+    for (var i = 0; i < g.origins.length; i++) {
+      final o = g.origins[i];
+      final top = o.dy - g.lift, bottom = o.dy + g.tubeH + g.tubeW * 0.3;
+      final dy = p.dy < top ? top - p.dy : (p.dy > bottom ? p.dy - bottom : 0.0);
+      final dx = (p.dx - (o.dx + g.tubeW / 2)).abs();
+      if (dy > g.tubeW * 0.6 || dx > g.tubeW * 0.9) continue;
+      final score = dy * 4 + dx; // the row matters most, then the closest column
+      if (score < bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  // After a move the caller hands us the new board on the next frame. Touches in between are
+  // queued and replayed then, so they are never checked against the old board.
+  bool _awaitingBoard = false;
+  final List<int> _queuedTaps = [];
+
+  void _onPointerDown(PointerDownEvent e) {
+    final i = _tubeAt(e.localPosition);
+    if (i == null) return;
+    if (_awaitingBoard) {
+      _queuedTaps.add(i);
+    } else {
+      _tap(i);
+    }
+  }
+
+  void _flushTaps() {
+    _awaitingBoard = false;
+    if (!mounted) return;
+    final queued = [..._queuedTaps];
+    _queuedTaps.clear();
+    for (final i in queued) {
+      if (_awaitingBoard) {
+        _queuedTaps.add(i);
+      } else {
+        _tap(i);
+      }
+    }
+  }
+
   void _tap(int i) {
     if (!widget.enabled || _intro.isAnimating) return;
     final board = widget.board;
@@ -348,6 +399,9 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       // Capture where the ball is drawn before the board changes: the flight starts exactly there.
       final start = _ballPos(sel, fromSlot, g);
       if (widget.onMove(sel, i)) {
+        _awaitingBoard = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _flushTaps());
+        WidgetsBinding.instance.scheduleFrame();
         _removeMotion((sel, fromSlot));
         _dropSelection();
         final len = (g.liftPos(i) - start).distance + (g.slot(i, toSlot).dy - g.liftPos(i).dy);
@@ -535,9 +589,9 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                   top: o.dy - g.lift,
                   width: g.tubeW * 1.3,
                   height: g.lift + g.tubeH + g.tubeW * 0.15,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _tap(i),
+                  // Touches are handled by the board-wide Listener below (nearest tube); the key is for tests.
+                  child: KeyedSubtree(
+                    key: ValueKey('tube-$i'),
                     child: Opacity(
                       opacity: tubeOpacity(i),
                       child: Transform.translate(
@@ -741,10 +795,16 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               ),
             );
 
-            return SizedBox(
-              width: size.width,
-              height: size.height,
-              child: Stack(clipBehavior: Clip.none, children: children),
+            // React the moment a finger touches down (not on lift-off): fast taps are never dropped
+            // because the finger slid a little or the next tap started before this one ended.
+            return Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: _onPointerDown,
+              child: SizedBox(
+                width: size.width,
+                height: size.height,
+                child: Stack(clipBehavior: Clip.none, children: children),
+              ),
             );
           },
         );
