@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/providers.dart';
+import '../../game_engine/level_stars.dart';
 import '../../game_engine/puzzle_generator.dart';
 import '../../game_engine/puzzle_solver.dart';
 import '../../game_engine/puzzle_state.dart';
@@ -27,6 +28,10 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
   Timer? _ticker;
   bool _solved = false;
   int _restarts = 0;
+  bool _extraTube = false; // the extra-tube helper was used this attempt (max 2 stars)
+  late final int _par = LevelStars.parFor(widget.level);
+
+  int get _starsNow => LevelStars.rate(moves: _history.length, par: _par, usedExtraTube: _extraTube);
 
   @override
   void initState() {
@@ -48,6 +53,7 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
     _board = Levels.build(widget.level);
     _history.clear();
     _solved = false;
+    _extraTube = false;
     _watch
       ..reset()
       ..start();
@@ -71,6 +77,17 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
     });
   }
 
+  void _addTube() {
+    if (_extraTube || _solved) return;
+    setState(() {
+      _extraTube = true;
+      _board = _board.withEmptyTube();
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Extra tube added! This solve can earn up to 2 stars.'), duration: Duration(seconds: 2)));
+  }
+
   void _hint() {
     final solution = PuzzleSolver.solve(_board);
     final msg = solution == null || solution.isEmpty
@@ -86,7 +103,8 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
     final moves = _history.length;
     final prev = ref.read(localStorageProvider).record(widget.level);
     final newBest = prev == null || timeMs < prev.bestTimeMs;
-    await ref.read(localStorageProvider).saveCompletion(widget.level, moves: moves, timeMs: timeMs);
+    final stars = _starsNow;
+    await ref.read(localStorageProvider).saveCompletion(widget.level, moves: moves, timeMs: timeMs, stars: stars);
     // Counts towards daily missions and level achievements (fire and forget; works offline too).
     ref
         .read(apiProvider)
@@ -109,6 +127,8 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
         level: widget.level,
         timeMs: timeMs,
         moves: moves,
+        stars: stars,
+        par: _par,
         newBest: newBest,
         hasNext: widget.level < Levels.count,
         onShare: () => SharePlus.instance.share(
@@ -139,9 +159,24 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                // Each item shrinks to fit on narrow phones / large fonts instead of overflowing.
                 children: [
-                  StatPill(icon: Icons.timer_rounded, value: formatMs(_watch.elapsedMilliseconds)),
-                  StatPill(icon: Icons.swap_vert_rounded, value: '${_history.length}', color: Neon.lime),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: StatPill(icon: Icons.timer_rounded, value: formatMs(_watch.elapsedMilliseconds)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Live stars: drop as the move count passes par.
+                  StarRow(stars: _starsNow, size: 22),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: StatPill(icon: Icons.swap_vert_rounded, value: '${_history.length}/$_par', color: Neon.lime),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -160,6 +195,7 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
                     color: Neon.cyan,
                     onTap: _history.isEmpty || _solved ? null : _undo,
                   ),
+                  _RoundAction(icon: Icons.add_rounded, label: 'Tube', color: Neon.lime, onTap: _extraTube || _solved ? null : _addTube),
                   _RoundAction(icon: Icons.refresh_rounded, label: 'Restart', color: Neon.pink, onTap: () => setState(_restart)),
                 ],
               ),
@@ -208,90 +244,108 @@ class _WinCard extends StatelessWidget {
     required this.level,
     required this.timeMs,
     required this.moves,
+    required this.stars,
+    required this.par,
     required this.newBest,
     required this.hasNext,
     required this.onShare,
   });
-  final int level, timeMs, moves;
+  final int level, timeMs, moves, stars, par;
   final bool newBest, hasNext;
   final VoidCallback onShare;
 
   @override
+  // Scrolls if it doesn't fit (short phones, large text); never wider than 400 dp on tablets.
   Widget build(BuildContext context) => Center(
-    child: Padding(
+    child: SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            GlassCard(
-              glow: Neon.violet,
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('🏆', style: TextStyle(fontSize: 64)),
-                  GradientText('Level $level solved!', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
-                  if (newBest)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        decoration: BoxDecoration(gradient: Neon.goldGradient, borderRadius: BorderRadius.circular(99)),
-                        child: const Text(
-                          'NEW BEST',
-                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.2, color: Colors.black),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 18),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      StatPill(icon: Icons.timer_rounded, value: formatMs(timeMs)),
-                      const SizedBox(width: 10),
-                      StatPill(icon: Icons.swap_vert_rounded, value: '$moves moves', color: Neon.lime),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  if (hasNext) ...[
-                    GlowButton(label: 'Next level', icon: Icons.arrow_forward_rounded, onPressed: () => Navigator.pop(context, true)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              GlassCard(
+                glow: Neon.violet,
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('🏆', style: TextStyle(fontSize: 56)),
+                    GradientText('Level $level solved!', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
                     const SizedBox(height: 10),
-                  ],
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: onShare,
-                          icon: const Icon(Icons.share_rounded),
-                          label: const Text('Challenge'),
+                    StarRow(stars: stars, size: 44, animate: true),
+                    if (stars < 3)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Solve in $par moves or fewer for 3 stars',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Neon.textDim, fontSize: 13),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => Navigator.pop(context, false),
-                          icon: const Icon(Icons.grid_view_rounded),
-                          label: const Text('Levels'),
+                    if (newBest)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          decoration: BoxDecoration(gradient: Neon.goldGradient, borderRadius: BorderRadius.circular(99)),
+                          child: const Text(
+                            'NEW BEST',
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.2, color: Colors.black),
+                          ),
                         ),
                       ),
+                    const SizedBox(height: 18),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        StatPill(icon: Icons.timer_rounded, value: formatMs(timeMs)),
+                        StatPill(icon: Icons.swap_vert_rounded, value: '$moves moves', color: Neon.lime),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    if (hasNext) ...[
+                      GlowButton(label: 'Next level', icon: Icons.arrow_forward_rounded, onPressed: () => Navigator.pop(context, true)),
+                      const SizedBox(height: 10),
                     ],
-                  ),
-                ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: onShare,
+                            icon: const Icon(Icons.share_rounded),
+                            label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Challenge')),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.pop(context, false),
+                            icon: const Icon(Icons.grid_view_rounded),
+                            label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Levels')),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            // Close (X): back to the level list, same as "Levels".
-            Positioned(
-              top: 4,
-              right: 4,
-              child: IconButton(
-                tooltip: 'Close',
-                icon: const Icon(Icons.close_rounded, color: Colors.white70),
-                onPressed: () => Navigator.pop(context, false),
+              // Close (X): back to the level list, same as "Levels".
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                  onPressed: () => Navigator.pop(context, false),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

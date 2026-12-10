@@ -27,7 +27,6 @@ import 'package:sort_lab/game_engine/puzzle_generator.dart';
 import 'package:sort_lab/game_engine/puzzle_solver.dart';
 import 'package:sort_lab/game_engine/puzzle_state.dart';
 import 'package:sort_lab/ui/neon.dart';
-import 'package:sort_lab/widgets/board_view.dart';
 
 class _FakeAuth extends GuestAuthService {
   @override
@@ -103,6 +102,7 @@ Summary _summary() => Summary(
 
 void main() {
   final enabled = Platform.environment['STORE_SHOTS'] == '1';
+  final small = Platform.environment['SHOT_SMALL'] == '1';
 
   setUpAll(() async {
     if (enabled) await _loadFonts();
@@ -112,8 +112,11 @@ void main() {
 
   Future<void> shoot(WidgetTester tester, String name, Widget screen, List<Override> overrides,
       {Future<void> Function()? after}) async {
-    tester.view.physicalSize = const Size(1080, 1920);
-    tester.view.devicePixelRatio = 2.625;
+    // SHOT_SMALL=1: a small 320 x 640 dp phone with large text, for checking layouts.
+    tester.view.physicalSize = small ? const Size(720, 1440) : const Size(1080, 1920);
+    tester.view.devicePixelRatio = small ? 2.25 : 2.625;
+    if (small) tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
       final ctx = tester.binding.rootElement;
@@ -134,7 +137,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300))); // decode images
     await tester.pump(const Duration(milliseconds: 1600)); // intros finished
     if (after != null) await after();
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('store_shots/$name.png'));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile(small ? 'store_shots/small/$name.png' : 'store_shots/$name.png'));
   }
 
   testWidgets('home', (tester) async {
@@ -172,8 +175,7 @@ void main() {
     await shoot(tester, '02-level', const SinglePlayerScreen(level: 37), [localStorageProvider.overrideWithValue(storage)],
         after: () async {
       // Lift a ball so the hover glow shows.
-      final tubes = find.descendant(of: find.byType(BoardView), matching: find.byType(GestureDetector));
-      await tester.tap(tubes.at(1), warnIfMissed: false);
+      await tester.tap(find.byKey(const ValueKey('tube-1')), warnIfMissed: false);
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 20)); // let the lift animation run frame by frame
       }
@@ -183,10 +185,29 @@ void main() {
   testWidgets('levels', (tester) async {
     SharedPreferences.setMockInitialValues({
       'levels.unlocked': 24,
-      for (var l = 1; l < 24; l++) ...{'levels.$l.moves': 20, 'levels.$l.time': 60000},
+      for (var l = 1; l < 24; l++) ...{'levels.$l.moves': 20, 'levels.$l.time': 60000, 'levels.$l.stars': 1 + (l * 7) % 3},
     });
     final storage = await LocalStorage.open();
     await shoot(tester, '05-levels', const LevelSelectScreen(), [localStorageProvider.overrideWithValue(storage)]);
+  }, skip: !enabled);
+
+  testWidgets('win', (tester) async {
+    SharedPreferences.setMockInitialValues({'levels.unlocked': 3});
+    final storage = await LocalStorage.open();
+    await shoot(tester, '07-win', const SinglePlayerScreen(level: 3), [localStorageProvider.overrideWithValue(storage)],
+        after: () async {
+      // Play the level through to the win card.
+      for (final m in PuzzleSolver.solve(Levels.build(3))!) {
+        await tester.tap(find.byKey(ValueKey('tube-${m.from}')), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(find.byKey(ValueKey('tube-${m.to}')), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1500)));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    });
   }, skip: !enabled);
 
   testWidgets('battle', (tester) async {

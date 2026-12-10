@@ -146,11 +146,11 @@ class _DailyCard extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Daily gift', style: TextStyle(fontWeight: FontWeight.w800)),
-                Text(
+                const _FitLine(Text('Daily gift', style: TextStyle(fontWeight: FontWeight.w800))),
+                _FitLine(Text(
                   summary == null ? '…' : (can ? 'Ready to claim!' : '${summary!.daily.streak}-day streak 🔥'),
                   style: TextStyle(fontSize: 12, color: can ? Neon.amber : Neon.textDim, fontWeight: FontWeight.w600),
-                ),
+                )),
               ]),
             ),
           ]),
@@ -187,11 +187,11 @@ class _MissionsCard extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Missions', style: TextStyle(fontWeight: FontWeight.w800)),
-                Text(
+                const _FitLine(Text('Missions', style: TextStyle(fontWeight: FontWeight.w800))),
+                _FitLine(Text(
                   s == null ? '…' : (claimable > 0 ? 'Rewards waiting!' : '$done/${s.missions.length} done today'),
                   style: TextStyle(fontSize: 12, color: claimable > 0 ? Neon.lime : Neon.textDim, fontWeight: FontWeight.w600),
-                ),
+                )),
               ]),
             ),
           ]),
@@ -199,6 +199,15 @@ class _MissionsCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One line of text that shrinks to fit (never wraps mid-word on narrow phones / large fonts).
+class _FitLine extends StatelessWidget {
+  const _FitLine(this.child);
+  final Text child;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child);
 }
 
 /// Gentle breathing scale to draw attention to something claimable.
@@ -308,7 +317,13 @@ class _Tile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
+                  ),
+                ),
               ]),
             ),
           ),

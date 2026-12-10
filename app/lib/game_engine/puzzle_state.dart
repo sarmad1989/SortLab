@@ -29,6 +29,9 @@ class PuzzleState {
 
   PuzzleState clone() => PuzzleState._raw(toLists(), capacity, colorCount);
 
+  /// A copy with one more empty tube (single-player "extra tube" helper).
+  PuzzleState withEmptyTube() => PuzzleState._raw([...toLists(), <int>[]], capacity, colorCount);
+
   void _validate() {
     final counts = List.filled(colorCount, 0);
     for (final t in _tubes) {

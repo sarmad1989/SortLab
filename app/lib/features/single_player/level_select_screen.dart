@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../core/storage/local_storage.dart';
 import '../../game_engine/puzzle_generator.dart';
 import '../../ui/neon.dart';
 import 'single_player_screen.dart';
@@ -19,13 +20,16 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
   @override
   Widget build(BuildContext context) {
     final storage = ref.watch(localStorageProvider);
+    // Rebuilds whenever progress is saved, including levels played via "Next level".
+    return ListenableBuilder(listenable: storage, builder: (context, _) => _build(context, storage));
+  }
+
+  Widget _build(BuildContext context, LocalStorage storage) {
     final unlocked = storage.highestUnlockedLevel;
     final done = List.generate(Levels.count, (i) => storage.record(i + 1) != null).where((d) => d).length;
+    final stars = storage.totalStars(Levels.count);
 
-    Future<void> open(int level) async {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => SinglePlayerScreen(level: level)));
-      setState(() {}); // refresh unlocks
-    }
+    Future<void> open(int level) => Navigator.push(context, MaterialPageRoute(builder: (_) => SinglePlayerScreen(level: level)));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Levels')),
@@ -40,7 +44,27 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
                     const Icon(Icons.auto_awesome_rounded, color: Neon.amber),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text('$done of ${Levels.count} solved', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('$done of ${Levels.count} solved', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              const Icon(Icons.star_rounded, color: Neon.amber, size: 16),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  '$stars / ${Levels.count * 3}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Neon.textDim, fontSize: 12, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(width: 8),
                     // Flexible: on narrow phones / large fonts the button shrinks its label instead of overflowing.
@@ -91,6 +115,7 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
                     level: level,
                     open: level <= unlocked,
                     solved: storage.record(level) != null,
+                    stars: storage.record(level)?.stars,
                     current: level == unlocked,
                     onTap: () => open(level),
                   );
@@ -106,9 +131,10 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
 }
 
 class _LevelTile extends StatelessWidget {
-  const _LevelTile({required this.level, required this.open, required this.solved, required this.current, required this.onTap});
+  const _LevelTile({required this.level, required this.open, required this.solved, required this.current, required this.onTap, this.stars});
   final int level;
   final bool open, solved, current;
+  final int? stars; // null: solved before stars existed (shows a tick)
   final VoidCallback onTap;
 
   @override
@@ -134,9 +160,12 @@ class _LevelTile extends StatelessWidget {
                   children: [
                     Text(
                       '$level',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: solved ? Colors.white : Colors.white),
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white, height: 1.1),
                     ),
-                    if (solved) const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+                    if (solved && stars != null)
+                      FittedBox(child: StarRow(stars: stars!, size: 13))
+                    else if (solved)
+                      const Icon(Icons.check_rounded, size: 14, color: Colors.white),
                   ],
                 )
               : Icon(Icons.lock_rounded, size: 18, color: Colors.white.withValues(alpha: 0.3)),

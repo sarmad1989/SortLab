@@ -24,7 +24,10 @@ class ShopScreen extends ConsumerWidget {
         appBar: AppBar(
           title: const Text('Shop'),
           actions: [if (summary != null) Padding(padding: const EdgeInsets.only(right: 12), child: CoinPill(coins: summary.coins))],
-          bottom: const TabBar(tabs: [Tab(text: 'Balls'), Tab(text: 'Tubes'), Tab(text: 'Backgrounds')]),
+          bottom: TabBar(
+            labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+            tabs: [for (final l in ['Balls', 'Tubes', 'Backgrounds']) Tab(child: FittedBox(fit: BoxFit.scaleDown, child: Text(l)))],
+          ),
         ),
         body: shop.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -105,9 +108,10 @@ class _ItemCardState extends ConsumerState<_ItemCard> {
   Widget _preview() {
     final item = widget.item;
     return switch (item.kind) {
-      'ball' => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      // FittedBox: three balls shrink to fit narrow cards instead of overflowing.
+      'ball' => FittedBox(child: Row(mainAxisSize: MainAxisSize.min, children: [
           for (final c in [0, 1, 3]) Padding(padding: const EdgeInsets.all(3), child: NeonBall(color: Neon.balls[c], size: 36, skin: item.id)),
-        ]),
+        ])),
       'tube' => TubePreview(skin: item.id),
       _ => ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 110, height: 90, child: BackgroundSwatch(id: item.id))),
     };
@@ -129,7 +133,7 @@ class _ItemCardState extends ConsumerState<_ItemCard> {
       padding: const EdgeInsets.all(12),
       child: Column(children: [
         Expanded(child: Center(child: _preview())),
-        Text(item.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+        Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,

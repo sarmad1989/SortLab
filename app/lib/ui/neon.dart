@@ -753,3 +753,69 @@ class _SwatchPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SwatchPainter old) => old.th != th;
 }
+
+/// 0-3 stars (filled gold / empty outline). With [animate], the earned stars pop in one by one.
+class StarRow extends StatefulWidget {
+  const StarRow({super.key, required this.stars, this.size = 20, this.animate = false});
+  final int stars;
+  final double size;
+  final bool animate;
+
+  @override
+  State<StarRow> createState() => _StarRowState();
+}
+
+class _StarRowState extends State<StarRow> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) {
+      _c.forward();
+    } else {
+      _c.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (context, _) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 3; i++)
+          Builder(
+            builder: (context) {
+              final earned = i < widget.stars;
+              // Stagger: star i pops during [i*0.25, i*0.25+0.5] of the animation.
+              final t = ((_c.value - i * 0.25) / 0.5).clamp(0.0, 1.0);
+              final scale = earned ? Curves.elasticOut.transform(t) : 1.0;
+              final middle = i == 1 && widget.size > 30; // the big win-card row: raised middle star
+              return Padding(
+                padding: EdgeInsets.symmetric(horizontal: widget.size * 0.06),
+                child: Transform.translate(
+                  offset: Offset(0, middle ? -widget.size * 0.18 : 0),
+                  child: Transform.scale(
+                    scale: earned && widget.animate ? scale : 1,
+                    child: Icon(
+                      earned ? Icons.star_rounded : Icons.star_outline_rounded,
+                      size: widget.size,
+                      color: earned ? Neon.amber : Colors.white.withValues(alpha: 0.28),
+                      shadows: earned ? [Shadow(color: Neon.amber.withValues(alpha: 0.7), blurRadius: widget.size * 0.4)] : null,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    ),
+  );
+}
