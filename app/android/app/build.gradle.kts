@@ -16,12 +16,15 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "com.sarmad.sortlab"
-    compileSdk = flutter.compileSdkVersion
+    // 37: required by flutter_local_notifications / androidx.core 1.19 (compile-time only; targetSdk is unchanged).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Needed by flutter_local_notifications (scheduled reminders on older Android versions).
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -64,4 +67,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

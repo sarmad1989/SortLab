@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/providers.dart';
+import '../../core/reminders/reminder_service.dart';
 import '../../game_engine/level_stars.dart';
 import '../../game_engine/puzzle_generator.dart';
 import '../../game_engine/puzzle_solver.dart';
@@ -29,14 +30,20 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
   bool _solved = false;
   int _restarts = 0;
   bool _extraTube = false; // the extra-tube helper was used this attempt (max 2 stars)
-  late final int _par = LevelStars.parFor(widget.level);
+  // Campaign levels know their par instantly; endless levels work it out in the background.
+  late int? _par = LevelStars.knownPar(widget.level);
 
-  int get _starsNow => LevelStars.rate(moves: _history.length, par: _par, usedExtraTube: _extraTube);
+  int get _starsNow => _par == null ? 3 : LevelStars.rate(moves: _history.length, par: _par!, usedExtraTube: _extraTube);
 
   @override
   void initState() {
     super.initState();
     _restart();
+    if (_par == null) {
+      LevelStars.parAsync(widget.level).then((p) {
+        if (mounted) setState(() => _par = p);
+      });
+    }
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (mounted && !_solved) setState(() {});
     });
@@ -103,6 +110,7 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
     final moves = _history.length;
     final prev = ref.read(localStorageProvider).record(widget.level);
     final newBest = prev == null || timeMs < prev.bestTimeMs;
+    final par = _par ??= await LevelStars.parAsync(widget.level);
     final stars = _starsNow;
     await ref.read(localStorageProvider).saveCompletion(widget.level, moves: moves, timeMs: timeMs, stars: stars);
     // Counts towards daily missions and level achievements (fire and forget; works offline too).
@@ -128,9 +136,9 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
         timeMs: timeMs,
         moves: moves,
         stars: stars,
-        par: _par,
+        par: par,
         newBest: newBest,
-        hasNext: widget.level < Levels.count,
+        hasNext: true, // endless levels follow level 120
         onShare: () => SharePlus.instance.share(
           ShareParams(
             text:
@@ -140,6 +148,9 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
         ),
       ),
     );
+    if (!mounted) return;
+    // A good moment to offer reminders: they've just enjoyed a level or two (asked only once).
+    if (widget.level >= 2) await ReminderService.instance.askPermission();
     if (!mounted) return;
     if (next == true) {
       Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => SinglePlayerScreen(level: widget.level + 1)));
@@ -151,7 +162,7 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Level ${widget.level}')),
+      appBar: AppBar(title: Text(Levels.isEndless(widget.level) ? '∞ Level ${widget.level}' : 'Level ${widget.level}')),
       body: SafeArea(
         child: Column(
           children: [
@@ -174,7 +185,7 @@ class _SinglePlayerScreenState extends ConsumerState<SinglePlayerScreen> {
                   Flexible(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: StatPill(icon: Icons.swap_vert_rounded, value: '${_history.length}/$_par', color: Neon.lime),
+                      child: StatPill(icon: Icons.swap_vert_rounded, value: _par == null ? '${_history.length}' : '${_history.length}/$_par', color: Neon.lime),
                     ),
                   ),
                 ],

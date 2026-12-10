@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/google_account_service.dart';
+import '../../core/reminders/reminder_service.dart';
 import '../../core/config.dart';
 import '../../core/fx/game_fx.dart';
 import '../../core/network/api_client.dart';
@@ -217,6 +218,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   title: const Text('Vibration'),
                   value: on,
                   onChanged: GameFx.instance.setHaptics,
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: ReminderService.instance.enabled,
+                builder: (context, on, _) => SwitchListTile(
+                  secondary: const Icon(Icons.notifications_active_rounded),
+                  title: const Text('Daily reminders'),
+                  subtitle: const Text('Gift, daily challenge and level reminders'),
+                  value: on,
+                  onChanged: (v) => ReminderService.instance.setEnabled(v, ref.read(localStorageProvider)),
                 ),
               ),
               const SizedBox(height: 8),

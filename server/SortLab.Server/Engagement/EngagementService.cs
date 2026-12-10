@@ -275,9 +275,12 @@ public sealed class EngagementService(SortLabDbContext db, TimeProvider clock)
     /// Single-player levels are played offline, so the app reports solves. Low stakes (missions and level
     /// achievements); levels unlock in order, so progress only counts the next level up.
     /// </summary>
+    public const int MaxLevel = 100_000;
+
     public async Task<IReadOnlyList<string>> LevelSolvedAsync(Guid playerId, int level, long timeMs, CancellationToken ct)
     {
-        if (level is < 1 or > 120) throw new EngagementException("invalid_level");
+        // 1..120 is the campaign; 121+ are the endless levels (they count for missions too).
+        if (level is < 1 or > MaxLevel) throw new EngagementException("invalid_level");
         var p = await PlayerAsync(playerId, ct);
         if (level == p.MaxLevelSolved + 1) p.MaxLevelSolved = level;
         await ProgressAsync(playerId, Missions.SolveLevels, 1, ct);

@@ -6,6 +6,7 @@ import 'app_keys.dart';
 import 'core/ads/ad_service.dart';
 import 'core/fx/game_fx.dart';
 import 'core/providers.dart';
+import 'core/reminders/reminder_service.dart';
 import 'core/storage/local_storage.dart';
 import 'core/update/update_gate.dart';
 import 'features/home/home_screen.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
   final storage = await LocalStorage.open();
   await GameFx.instance.init();
   await Cosmetics.load();
+  await ReminderService.instance.init();
   final ads = AdService();
   ads.init();
   runApp(
@@ -34,7 +36,13 @@ Future<void> main() async {
       child: const SortLabApp(),
     ),
   );
+  // Re-plan the daily reminders from now, at launch and whenever the player comes back.
+  ReminderService.instance.reschedule(storage);
+  _lifecycle = AppLifecycleListener(onResume: () => ReminderService.instance.reschedule(storage));
 }
+
+// ignore: unused_element  (kept alive for the whole app lifetime)
+AppLifecycleListener? _lifecycle;
 
 class SortLabApp extends StatelessWidget {
   const SortLabApp({super.key});

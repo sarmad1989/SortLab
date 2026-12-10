@@ -28,6 +28,13 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
     final unlocked = storage.highestUnlockedLevel;
     final done = List.generate(Levels.count, (i) => storage.record(i + 1) != null).where((d) => d).length;
     final stars = storage.totalStars(Levels.count);
+    // Endless pages shown: up to the page containing the next level to play (at least one page).
+    final endlessReached = (unlocked - Levels.count).clamp(1, 1 << 30);
+    final endlessShown = ((endlessReached + Levels.endlessPage - 1) ~/ Levels.endlessPage) * Levels.endlessPage;
+    var endlessDone = 0;
+    for (var l = Levels.count + 1; l < unlocked; l++) {
+      if (storage.record(l) != null) endlessDone++;
+    }
 
     Future<void> open(int level) => Navigator.push(context, MaterialPageRoute(builder: (_) => SinglePlayerScreen(level: level)));
 
@@ -73,7 +80,7 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
                         label: 'Continue',
                         height: 42,
                         icon: Icons.play_arrow_rounded,
-                        onPressed: () => open(unlocked.clamp(1, Levels.count)),
+                        onPressed: () => open(unlocked < 1 ? 1 : unlocked), // continues into endless levels after 120
                       ),
                     ),
                   ],
@@ -123,6 +130,45 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
               ),
             ),
           ],
+          // Endless: grows a page at a time as the player gets through it.
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+              child: Row(
+                children: [
+                  Text('Endless ∞', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      unlocked > Levels.count ? '$endlessDone solved' : 'Solve level ${Levels.count} to unlock',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(color: Neon.textDim, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 72, mainAxisSpacing: 12, crossAxisSpacing: 12),
+              itemCount: endlessShown,
+              itemBuilder: (context, i) {
+                final level = Levels.count + i + 1;
+                return _LevelTile(
+                  level: level,
+                  open: level <= unlocked,
+                  solved: storage.record(level) != null,
+                  stars: storage.record(level)?.stars,
+                  current: level == unlocked,
+                  onTap: () => open(level),
+                );
+              },
+            ),
+          ),
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
       ),
@@ -158,9 +204,11 @@ class _LevelTile extends StatelessWidget {
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      '$level',
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white, height: 1.1),
+                    FittedBox(
+                      child: Text(
+                        '$level',
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white, height: 1.1),
+                      ),
                     ),
                     if (solved && stars != null)
                       FittedBox(child: StarRow(stars: stars!, size: 13))

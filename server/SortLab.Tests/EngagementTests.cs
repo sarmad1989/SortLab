@@ -95,6 +95,12 @@ public class EngagementTests
         (await p.Http.PostAsJsonAsync("/api/v1/me/levels/50/solved", new LevelSolvedRequest(20, 45_000))).EnsureSuccessStatusCode();
         using var scope = f.Services.CreateScope();
         Assert.Equal(5, scope.ServiceProvider.GetRequiredService<SortLabDbContext>().Players.Single(x => x.Id == p.Auth.PlayerId).MaxLevelSolved);
+
+        // Endless levels (121+) are accepted and count for missions; nonsense levels are not.
+        (await p.Http.PostAsJsonAsync("/api/v1/me/levels/121/solved", new LevelSolvedRequest(40, 90_000))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await p.Http.PostAsJsonAsync("/api/v1/me/levels/0/solved", new LevelSolvedRequest(1, 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await p.Http.PostAsJsonAsync($"/api/v1/me/levels/{EngagementService.MaxLevel + 1}/solved", new LevelSolvedRequest(1, 1))).StatusCode);
     }
 
     [Fact]

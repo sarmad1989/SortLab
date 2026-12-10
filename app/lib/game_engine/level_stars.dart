@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'level_pars.dart';
@@ -19,6 +20,18 @@ class LevelStars {
   /// From the precomputed table (instant); computed only for levels beyond it.
   static int parFor(int level) =>
       level >= 1 && level <= levelPars.length ? levelPars[level - 1] : _parCache[level] ??= computePar(Levels.build(level), seed: level);
+
+  /// Par if it is known without computing (campaign levels, or an endless level already worked out).
+  static int? knownPar(int level) => level >= 1 && level <= levelPars.length ? levelPars[level - 1] : _parCache[level];
+
+  /// Par for any level; endless levels are worked out on a background isolate (up to ~1 s on a phone)
+  /// so the game never stutters.
+  static Future<int> parAsync(int level) async {
+    final known = knownPar(level);
+    if (known != null) return known;
+    final par = await Isolate.run(() => computePar(Levels.build(level), seed: level, runs: 8));
+    return _parCache[level] = par;
+  }
 
   static int computePar(PuzzleState start, {int seed = 1, int runs = 12}) {
     var best = PuzzleSolver.solve(start)?.length ?? 0;

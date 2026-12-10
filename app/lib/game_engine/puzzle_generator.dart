@@ -53,8 +53,15 @@ class PuzzleGenerator {
 
 /// Offline campaign: level N always produces the same board for every player,
 /// so "beat my time on level 42" is a fair challenge.
+/// Levels 1..[count] are the campaign; every level after that is an endless level, generated
+/// the same way (same board for everyone) with a mix of 8-colour and taller 5-ball boards.
 class Levels {
   static const int count = 120;
+
+  /// Endless levels are shown in pages of this size.
+  static const int endlessPage = 20;
+
+  static bool isEndless(int level) => level > count;
 
   static int difficultyFor(int level) {
     final d = 1 + (level - 1) ~/ 20;
@@ -63,6 +70,17 @@ class Levels {
 
   static int seedFor(int level) => level * 7919 + 104729;
 
-  static PuzzleState build(int level) =>
-      PuzzleGenerator.generate(seedFor(level), PuzzleSpec.forDifficulty(difficultyFor(level)));
+  static PuzzleSpec specFor(int level) {
+    if (!isEndless(level)) return PuzzleSpec.forDifficulty(difficultyFor(level));
+    // Gets harder every 20 endless levels, then stays at the hardest mix.
+    final page = (level - count - 1) ~/ endlessPage;
+    final pool = switch (page) {
+      0 => const [PuzzleSpec(8), PuzzleSpec(6, capacity: 5)],
+      1 => const [PuzzleSpec(8), PuzzleSpec(6, capacity: 5), PuzzleSpec(7, capacity: 5)],
+      _ => const [PuzzleSpec(8), PuzzleSpec(7, capacity: 5), PuzzleSpec(8, capacity: 5)],
+    };
+    return pool[level % pool.length];
+  }
+
+  static PuzzleState build(int level) => PuzzleGenerator.generate(seedFor(level), specFor(level));
 }
