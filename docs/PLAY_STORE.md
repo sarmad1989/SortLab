@@ -8,7 +8,7 @@
 | Privacy policy | https://sortlab-501644792458.asia-south1.run.app/privacy |
 | Account deletion | https://sortlab-501644792458.asia-south1.run.app/delete-account |
 | Contact email | sarmad.rehman89@gmail.com |
-| Ads | 1.0.0: none. **1.1.0+: Google AdMob** (app `ca-app-pub-1071035360642387~8226663624`; units: Menu banner `/4710712561`, After match `/4703632842`, Rewards `/2012609064`). Play builds use real units (`REAL_ADS=true` in `tools\build-release.ps1`); every other build shows Google test ads. |
+| Ads | 1.0.0: none. **1.1.0+: Google AdMob** (app `ca-app-pub-1071035360642387~8226663624`; units: Menu banner `/4710712561`, After match `/4703632842`, Rewards `/2012609064`). Play builds us e real units (`REAL_ADS=true` in `tools\build-release.ps1`); every other build shows Google test ads. |
 | app-ads.txt | https://sortlab-501644792458.asia-south1.run.app/app-ads.txt (set that site as the **Website** in Store settings) |
 
 ## Ads switch-over (from version 1.1.0)
@@ -72,6 +72,7 @@ Play Console → **Create app**
 ```
 Race your friends in live ball-sort battles. Sort colors faster to win!
 ```
+Alternative (74): `Live ball-sort battles with friends, 120+ levels with stars & endless mode`
 
 **Full description:**
 ```
@@ -93,10 +94,16 @@ Challenge your friends in Sort Lab – the ball-sort puzzle you play against eac
 • Fair play: every move is checked by our server
 
 🧪 SOLVE AT YOUR OWN PACE
-Tap a tube to pick up the top ball, tap another to drop it. A ball can only go on an empty tube or on a ball of the same color. Fill every tube with a single color to win. 120 levels, every one guaranteed solvable, with undo and hints – works offline too.
+Tap a tube to pick up the top ball, tap another to drop it. A ball can only go on an empty tube or on a ball of the same color. Fill every tube with a single color to win.
+• 120 levels from Warm-up to Expert, every one guaranteed solvable
+• ⭐ Earn 1–3 stars on every level – beat the par moves for a perfect score
+• ∞ Endless mode: keep going after level 120 with bigger boards and taller tubes
+• Stuck? Use a hint, undo, or add an extra tube
+• Smooth, satisfying ball animations – and it works offline too
 
 🎁 EVERY DAY
-• Daily gift and daily missions
+• Daily gift with streak bonuses and daily missions
+• Optional daily reminders so you never miss a gift or challenge
 • 22 achievements and player levels
 • Shop: new ball, tube and background styles
 

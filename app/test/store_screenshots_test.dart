@@ -50,7 +50,11 @@ Future<void> _loadFonts() async {
     await loader.load();
   }
 
-  await load('Roboto', [r'C:\Windows\Fonts\segoeui.ttf', r'C:\Windows\Fonts\segoeuib.ttf', r'C:\Windows\Fonts\seguisb.ttf']);
+  const segoe = [r'C:\Windows\Fonts\segoeui.ttf', r'C:\Windows\Fonts\segoeuib.ttf', r'C:\Windows\Fonts\seguisb.ttf'];
+  await load('Roboto', segoe);
+  // Text with no family (e.g. button labels) uses the test default font, which draws boxes.
+  await load('FlutterTest', segoe);
+  await load('Ahem', segoe);
   await load('MaterialIcons', [r'D:\dev\flutter\bin\cache\artifacts\material_fonts\MaterialIcons-Regular.otf']);
   await load('Emoji', [r'C:\Windows\Fonts\seguiemj.ttf']);
 }
@@ -60,6 +64,16 @@ ThemeData _theme() {
   final t = Neon.theme();
   return t.copyWith(
     textTheme: t.textTheme.apply(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji']),
+    filledButtonTheme: FilledButtonThemeData(
+      style: t.filledButtonTheme.style?.copyWith(
+        textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w800)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: t.outlinedButtonTheme.style?.copyWith(
+        textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w700)),
+      ),
+    ),
     appBarTheme: t.appBarTheme.copyWith(
       titleTextStyle: t.appBarTheme.titleTextStyle?.copyWith(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji']),
     ),
@@ -185,7 +199,7 @@ void main() {
   testWidgets('levels', (tester) async {
     SharedPreferences.setMockInitialValues({
       'levels.unlocked': 24,
-      for (var l = 1; l < 24; l++) ...{'levels.$l.moves': 20, 'levels.$l.time': 60000, 'levels.$l.stars': 1 + (l * 7) % 3},
+      for (var l = 1; l < 24; l++) ...{'levels.$l.moves': 20, 'levels.$l.time': 60000, 'levels.$l.stars': l % 5 == 2 ? 2 : 3},
     });
     final storage = await LocalStorage.open();
     await shoot(tester, '05-levels', const LevelSelectScreen(), [localStorageProvider.overrideWithValue(storage)]);
@@ -202,6 +216,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
         await tester.tap(find.byKey(ValueKey('tube-${m.to}')), warnIfMissed: false);
         await tester.pump(const Duration(milliseconds: 600));
+        // Real time passes between moves so the win card shows a believable solve time.
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1700)));
       }
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1500)));
       for (var i = 0; i < 40; i++) {

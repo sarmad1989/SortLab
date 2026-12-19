@@ -25,7 +25,9 @@ SHOTS = [
     (RENDERED / "02-level.png", "Satisfying to solve", "Tap, fly, drop - every move feels great"),
     (RENDERED / "03-battle.png", "Live 1v1 battles", "Watch your rival's board in real time"),
     (PHONE / "06-results.png", "Win coins & climb", "Beat players worldwide and rise in the ranks"),
-    (RENDERED / "05-levels.png", "120 levels", "From warm-up to expert"),
+    (RENDERED / "07-win.png", "Earn 3 stars", "Beat the par for a perfect score"),
+    (RENDERED / "05-levels.png", "120 levels + endless", "Collect stars on every level"),
+    (RENDERED / "06-shop.png", "Style your balls", "Unlock skins with the coins you win"),
 ]
 
 TOP = (23, 15, 58)
