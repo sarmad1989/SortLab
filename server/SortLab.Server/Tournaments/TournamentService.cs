@@ -192,7 +192,9 @@ public sealed class TournamentFinalizerService(IServiceScopeFactory scopes, ILog
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        // Every 30 min, not every minute: each query wakes the Neon database (billed per active hour, idle
+        // after 5 min). Prizes are paid up to 30 min after a tournament ends; startup also finalises.
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(30));
         do
         {
             try
